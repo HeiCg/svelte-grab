@@ -16,6 +16,7 @@
 	import { registerToolOutput } from './utils/unified-export.js';
 	import { createCopyFeedback } from './utils/copy-with-feedback.js';
 	import { hideFromThirdParties } from './utils/hide-from-third-parties.js';
+	import { getEventTarget, listenInFrames } from './utils/deep-dom.js';
 	import {
 		EDITABLE_PROPERTIES,
 		groupedEditableProperties,
@@ -286,7 +287,9 @@
 		event.preventDefault();
 		event.stopPropagation();
 
-		const target = event.target as HTMLElement;
+		// composedPath: inside an open shadow root `event.target` is the host.
+		const target = getEventTarget(event) as HTMLElement | null;
+		if (!target) return;
 		const svelteEl = findSvelteElement(target) || target;
 
 		// Switching elements drops any active preview on the previous element so
@@ -378,7 +381,12 @@
 
 			document.addEventListener('click', handleClick, true);
 			document.addEventListener('keydown', handleKeydown);
+			const stopFrames = listenInFrames(document, [
+				{ type: 'click', listener: handleClick as (e: Event) => void, capture: true },
+				{ type: 'keydown', listener: handleKeydown as (e: Event) => void }
+			]);
 			cleanup = () => {
+				stopFrames();
 				document.removeEventListener('click', handleClick, true);
 				document.removeEventListener('keydown', handleKeydown);
 			};

@@ -22,6 +22,7 @@ import type {
 	DevStackEntryType,
 	StackEntry
 } from '../types.js';
+import { parentAcrossShadow } from './deep-dom.js';
 
 /** Element that may carry Svelte dev metadata. */
 export type SvelteMetaElement = HTMLElement & { __svelte_meta?: SvelteMeta };
@@ -69,6 +70,8 @@ export interface FindMetaElementOptions {
 
 /**
  * Find the nearest element (itself first, then ancestors) carrying Svelte meta.
+ * The walk crosses open shadow roots to their host, so an element rendered
+ * inside a custom element still finds its Svelte owner.
  */
 export function findMetaElement(
 	el: Element | null | undefined,
@@ -80,7 +83,7 @@ export function findMetaElement(
 		if (requireLoc ? hasSvelteLoc(current) : getSvelteMeta(current) !== null) {
 			return current as HTMLElement;
 		}
-		current = current.parentElement;
+		current = parentAcrossShadow(current);
 	}
 	return null;
 }

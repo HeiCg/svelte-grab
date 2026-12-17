@@ -10,6 +10,7 @@
 	import { createCopyFeedback } from './utils/copy-with-feedback.js';
 	import { useDevtoolMount } from './utils/use-devtool-mount.svelte.js';
 	import { matchesSecondaryModifier } from './utils/hotkeys.js';
+	import { getEventTarget, listenInFrames } from './utils/deep-dom.js';
 
 	let {
 		modifier = 'alt',
@@ -70,7 +71,9 @@
 		event.preventDefault();
 		event.stopPropagation();
 
-		const target = event.target as HTMLElement;
+		// composedPath: inside an open shadow root `event.target` is the host.
+		const target = getEventTarget(event) as HTMLElement | null;
+		if (!target) return;
 		const svelteEl = findSvelteElement(target) || target;
 
 		report = analyzeA11y(svelteEl, includeSubtree);
@@ -173,7 +176,13 @@
 			document.addEventListener('mousedown', handleClick, true);
 			document.addEventListener('contextmenu', handleContextMenu, true);
 			document.addEventListener('keydown', handleKeydown);
+			const stopFrames = listenInFrames(document, [
+				{ type: 'mousedown', listener: handleClick as (e: Event) => void, capture: true },
+				{ type: 'contextmenu', listener: handleContextMenu as (e: Event) => void, capture: true },
+				{ type: 'keydown', listener: handleKeydown as (e: Event) => void }
+			]);
 			return () => {
+				stopFrames();
 				document.removeEventListener('mousedown', handleClick, true);
 				document.removeEventListener('contextmenu', handleContextMenu, true);
 				document.removeEventListener('keydown', handleKeydown);

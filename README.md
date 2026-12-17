@@ -1140,6 +1140,15 @@ Svelte 5 attaches `__svelte_meta` to DOM elements in development mode containing
 
 SvelteGrab walks up this metadata tree to build the full component hierarchy. All tools auto-disable in production builds where `__svelte_meta` is absent.
 
+### Shadow DOM and iframes
+
+The tools also reach Svelte elements inside **open shadow roots** (Svelte custom elements, or a component `mount()`ed into a shadow root) and inside **same-origin iframes** (a second Svelte dev app or content written into the frame):
+
+- Alt+Click and the other Alt+Click tools resolve the real element (`event.composedPath()`), and a meta-less node inside a shadow root falls back to the Svelte element hosting it. Listeners are attached to same-origin iframe documents too, including iframes added or navigated later; a frame running its own svelte-grab is left to it. Highlights are offset by the iframe's position.
+- `ui_find`, `ui_snapshot`, `ui_inspect` and refs descend into both. `[data-sg-ref]` stays on the element: Playwright's CSS selectors pierce open shadow roots, and for a match inside an iframe `ui_find` adds `frame=<selector>` (use it with `frameLocator`).
+
+Limits: closed shadow roots and cross-origin iframes are not reachable (the browser hides them). Iframes added later inside a shadow root, CSS transforms on iframes, and page-wide audits (Alt+A, `ui_verify` page overflow) stay with the top document.
+
 ## Requirements
 
 - Svelte 5.35.1+ (the `__svelte_meta.parent` chain behind component stacks starts there)

@@ -19,6 +19,7 @@
 	import LeakyFixture from './components/fixtures/LeakyFixture.svelte';
 	import CleanFixture from './components/fixtures/CleanFixture.svelte';
 	import LeakyRequests from './components/fixtures/LeakyRequests.svelte';
+	import ShadowHost from './components/fixtures/ShadowHost.svelte';
 
 	const items = ['Apples', 'Bananas', 'Cherries', 'Dates'];
 
@@ -133,6 +134,11 @@
 		<Section title="Network leaks (fake credentials)" testid="fx-leaky-section">
 			<LeakyRequests />
 		</Section>
+		<Section title="Shadow DOM and iframe" testid="fx-deep-section">
+			<ShadowHost />
+			<iframe class="pg-frame" src="/frame.html" title="Same-origin frame" data-testid="fx-frame"
+			></iframe>
+		</Section>
 	</section>
 </main>
 
@@ -173,6 +179,13 @@
 	.pg-fixtures-title {
 		margin: 32px 0 12px;
 		font-size: 20px;
+	}
+	.pg-frame {
+		display: block;
+		width: 100%;
+		height: 120px;
+		margin-top: 10px;
+		border: 4px solid #d1d5db;
 	}
 	.pg-panel {
 		border: 1px solid #d1d5db;

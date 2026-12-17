@@ -53,6 +53,9 @@ locator for other tools:
 - Tools that click by their own snapshot ids (chrome-devtools `click { uid }`, Playwright
   MCP `browser_click { ref }`): match the role + accessible name svelte-grab gave
   (`button "Save"`) in their snapshot.
+- Inside an open shadow root: Playwright CSS pierces it, the same locator works. Inside a
+  same-origin iframe, `ui_find` adds `frame=<selector>`:
+  `page.frameLocator('<selector>').locator('[data-sg-ref="e12"]')`.
 
 Use real input (those tools) for trusted clicks, typing, screenshots, viewports.
 `ui_profile` / `ui_leak_check` actions are in-page and `isTrusted=false`.

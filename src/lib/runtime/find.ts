@@ -7,8 +7,13 @@
  * - `component`: one result per instance of the component (its top-level
  *   elements), matched on `componentTag` or the name derived from the file.
  * - `file`: suffix of the element's source file.
+ *
+ * Open shadow roots and same-origin iframes are searched too; a match inside
+ * an iframe carries `frame` (the iframe's selector).
  */
 import { shortenPath } from '../utils/shared.js';
+import { deepQuerySelectorAll, parentAcrossShadow } from '../utils/deep-dom.js';
+import { frameSelector } from '../utils/element-selector.js';
 import { optionalInt, optionalString } from './args.js';
 import { computeName, computeRole, normalizeText } from './aria.js';
 import {
@@ -38,12 +43,17 @@ export interface FindMatch {
 	name: string;
 	box: Box;
 	visible: boolean;
+	/**
+	 * Selector of the same-origin iframe holding the element (absent in the
+	 * top document): `[data-sg-ref]` must be looked up inside that frame.
+	 */
+	frame?: string;
 }
 
 function parentWithMeta(el: Element): Element | null {
-	let p = el.parentElement;
+	let p = parentAcrossShadow(el);
 	while (p && getElementSource(p).loc === null && p !== el.ownerDocument.body) {
-		p = p.parentElement;
+		p = parentAcrossShadow(p);
 	}
 	return p && getElementSource(p).loc ? p : null;
 }
@@ -90,7 +100,7 @@ export function uiFind(
 	let candidates: Element[];
 	if (selector) {
 		try {
-			candidates = Array.from(document.querySelectorAll(selector)).filter((el) => !isInOwnUi(el));
+			candidates = deepQuerySelectorAll(selector).filter((el) => !isInOwnUi(el));
 		} catch {
 			throw new Error(`Invalid CSS selector: ${selector}`);
 		}
@@ -140,6 +150,8 @@ export function uiFind(
 			box: getBox(el),
 			visible: isVisible(el)
 		};
+		const frame = frameSelector(el);
+		if (frame) match.frame = frame;
 		results.push(match);
 
 		const parts = [ref, roleOrTag(el, elRole)];
@@ -148,6 +160,7 @@ export function uiFind(
 		if (src.loc) parts.push(`${shortenPath(src.loc.file)}:${src.loc.line}`);
 		parts.push(`box=${formatBox(match.box)}`);
 		if (!match.visible) parts.push('(hidden)');
+		if (frame) parts.push(`frame=${frame}`);
 		lines.push(parts.join(' '));
 	}
 

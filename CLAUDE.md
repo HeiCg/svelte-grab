@@ -95,6 +95,7 @@ These are separate TypeScript projects. `src/lib/` uses Svelte's compiler; the r
 - `drag-selection.ts` — Multi-element drag selection via point-sampling: finds DOM elements covered by a drag rectangle.
 - `freeze-animations.ts` — Freezes CSS/SVG/Web Animations API animations and transitions during context capture for a stable visual snapshot; returns an unfreeze cleanup.
 - `freeze-pseudo-states.ts` — Freezes `:hover`/`:focus`/`:focus-visible` by baking computed styles inline during context capture.
+- `deep-dom.ts` — Reaching past the top document's light DOM: `getEventTarget` (`composedPath()[0]`), `parentAcrossShadow`, `deepElementsFromPoint`, `deepQuerySelectorAll`, `composedChildren`, iframe coordinate translation (`viewportRect`, `eventPoint`) and `listenInFrames` (listeners on same-origin iframe documents, skipping frames with their own `__SVELTE_GRAB__`). Open shadow roots and same-origin iframes only; cross-realm safe (`isElement`/`isHTMLElement`, never `instanceof HTMLElement` for elements that may live in an iframe).
 
 ### Security rules (`src/lib/security/`)
 

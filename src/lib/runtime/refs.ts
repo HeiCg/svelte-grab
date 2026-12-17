@@ -10,10 +10,15 @@
  *
  * `resolve()` accepts either form. A ref whose element was disconnected is
  * re-resolved by its stable key and reported as `{ rebound: true, previous }`.
+ *
+ * Elements inside open shadow roots and same-origin iframes are covered (the
+ * page walk descends into them); the `data-sg-ref` attribute stays on the
+ * element itself.
  */
 import { getSvelteLoc, findMetaElement } from '../utils/component-stack.js';
 import { computeName, computeRole } from './aria.js';
 import { allPageElements, getComponentInstance } from './node-info.js';
+import { deepQuerySelector, parentAcrossShadow } from '../utils/deep-dom.js';
 
 export const REF_ATTR = 'data-sg-ref';
 export const STABLE_KEY_SCHEME = 'ui://';
@@ -61,7 +66,7 @@ export function stableKeyPrefix(el: Element): string {
 	const loc = getSvelteLoc(el);
 	if (loc) return `${STABLE_KEY_SCHEME}${loc.file}:${loc.line}:${loc.column}#${instanceName}`;
 	// No own loc (e.g. {@html} content): anchor on the nearest element with one.
-	const anchor = findMetaElement(el.parentElement);
+	const anchor = findMetaElement(parentAcrossShadow(el));
 	const anchorLoc = getSvelteLoc(anchor);
 	const where = anchorLoc ? `${anchorLoc.file}:${anchorLoc.line}:${anchorLoc.column}` : '';
 	return `${STABLE_KEY_SCHEME}${where}#${instanceName}/${el.localName}`;
@@ -273,7 +278,7 @@ export class RefRegistry {
 		if (!entry && this.aliases.has(query)) return this.resolveAlias(query);
 		if (!entry) {
 			// Stamped by an earlier registry instance (e.g. the module was reloaded).
-			const stamped = this.doc().querySelector(`[${REF_ATTR}="${query}"]`);
+			const stamped = deepQuerySelector(`[${REF_ATTR}="${query}"]`, this.doc());
 			return stamped ? this.describe(stamped) : null;
 		}
 

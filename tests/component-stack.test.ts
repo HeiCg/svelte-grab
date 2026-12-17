@@ -127,6 +127,31 @@ describe('findMetaElement', () => {
 		expect(findMetaElement(null)).toBe(null);
 	});
 
+	it('crosses an open shadow root to the Svelte host that owns it', () => {
+		const host = attach(document.createElement('div'), '/src/lib/Widget.svelte', 3, null);
+		document.body.appendChild(host);
+		const shadow = host.attachShadow({ mode: 'open' });
+		const plain = document.createElement('span');
+		const leaf = document.createElement('b');
+		plain.appendChild(leaf);
+		shadow.appendChild(plain);
+		expect(findMetaElement(leaf)).toBe(host);
+		expect(getComponentStack(leaf, () => false)[0]).toMatchObject({
+			file: '/src/lib/Widget.svelte',
+			line: 3
+		});
+	});
+
+	it('prefers meta inside the shadow root over the host', () => {
+		const host = attach(document.createElement('div'), '/src/lib/Widget.svelte', 3, null);
+		document.body.appendChild(host);
+		const inner = attach(document.createElement('p'), '/src/lib/Inner.svelte', 9, null);
+		host.attachShadow({ mode: 'open' }).appendChild(inner);
+		const leaf = document.createElement('i');
+		inner.appendChild(leaf);
+		expect(findMetaElement(leaf)).toBe(inner);
+	});
+
 	it('requireLoc: false accepts meta without loc', () => {
 		const el = document.createElement('div');
 		(el as unknown as { __svelte_meta: unknown }).__svelte_meta = { parent: null };
