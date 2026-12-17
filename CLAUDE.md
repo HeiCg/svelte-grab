@@ -24,6 +24,8 @@ Beyond the browser components: a CLI (`svelte-grab init|mcp|relay`), the MCP ser
 - **E2E:** `npm run test:e2e` — Playwright against the `examples/playground` demo app (run with `npm run dev:demo`). Dev server port: `SG_E2E_PORT` (default 5189; read by `playwright.config.ts` and the playground's `vite.config.ts`), so parallel runs can use their own port. `e2e/sveltekit.spec.ts` uses a SvelteKit 3 app, `examples/playground-kit` (`SG_E2E_KIT_PORT`, default `SG_E2E_PORT` + 1). Runners use at most 2 workers.
 - **Lint / format:** `npm run lint` (ESLint flat config, must be clean) / `npm run format` / `npm run format:check` (Prettier; `skills/**/*.md` and `tests/fixtures/` are ignored on purpose: tests and MCP prompts read the checklist tables verbatim, audit tests assert exact positions)
 
+User docs: a short `README.md` (quick start, how it works, links) and the reference in `docs/` (`agents.md`, `components.md`, `cli.md`, `security.md`, `relay.md`). Keep the README short; details go in `docs/`.
+
 CI (`.github/workflows/ci.yml`) runs build + check + unit + lint + format check + e2e on every PR; lint and format are blocking.
 
 ### Shared UI / design system (`src/lib/ui/`)
@@ -32,7 +34,7 @@ CI (`.github/workflows/ci.yml`) runs build + check + unit + lint + format check 
 
 ### Security (relay/MCP)
 
-The relay (WS) and MCP (HTTP) servers are **dev-only, loopback-only** (bind `127.0.0.1`), validate the request `Origin` against a localhost allowlist (configurable via `SVELTE_GRAB_ALLOWED_ORIGINS`), support an optional bearer token (`SVELTE_GRAB_TOKEN`), and cap payloads/session stores. See `src/utils/security.ts` and the README Security section. Never expose these ports to a network.
+The relay (WS) and MCP (HTTP) servers are **dev-only, loopback-only** (bind `127.0.0.1`), validate the request `Origin` against a localhost allowlist (configurable via `SVELTE_GRAB_ALLOWED_ORIGINS`), support an optional bearer token (`SVELTE_GRAB_TOKEN`), and cap payloads/session stores. See `src/utils/security.ts` and `docs/security.md`. Never expose these ports to a network.
 
 ## Architecture
 

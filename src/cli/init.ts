@@ -464,7 +464,7 @@ export function init(cwd: string = process.cwd(), options: InitOptions = {}): In
 			'  Set up for Claude Code and Codex; --agents claude (or --no-codex) or --agents codex for one.'
 		);
 	}
-	// Detection hint only: other agents are configured by hand (README "Agent setup").
+	// Detection hint only: other agents are configured by hand (docs/agents.md "Agent setup").
 	if (existsSync(join(cwd, '.cursor'))) {
 		console.log(
 			'  Cursor detected: add the svelte-grab server to .cursor/mcp.json by hand ' +
