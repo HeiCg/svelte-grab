@@ -54,6 +54,14 @@
 	import { loadHistory, addHistoryEntry } from './utils/history-storage.js';
 	import { createElementSelector } from './utils/element-selector.js';
 	import { getElementsInDragRect } from './utils/drag-selection.js';
+	import {
+		deepElementsFromPoint,
+		eventPoint,
+		getEventTarget,
+		listenInFrames,
+		viewportRect,
+		type RectLike
+	} from './utils/deep-dom.js';
 	import { hideFromThirdParties } from './utils/hide-from-third-parties.js';
 	import {
 		startAgentRuntime,
@@ -769,9 +777,9 @@
 	}
 
 	/** Viewport box of an annotated element; `tick` makes it re-read on scroll/resize. */
-	function badgeRect(el: Element, tick: number): DOMRect {
+	function badgeRect(el: Element, tick: number): RectLike {
 		void tick;
-		return el.getBoundingClientRect();
+		return viewportRect(el);
 	}
 
 	let layoutRafId: number | null = null;
@@ -816,7 +824,9 @@
 		// the `dblclick` it is the target of could bubble to the tracer.
 		if (yieldDoubleClick && event.detail >= 2) return;
 
-		const target = event.target as HTMLElement;
+		// composedPath: inside an open shadow root `event.target` is the host.
+		const target = getEventTarget(event) as HTMLElement | null;
+		if (!target) return;
 
 		// Find the actual element with Svelte metadata
 		const elementWithMeta = findMetaElement(target);
@@ -1032,7 +1042,7 @@
 			!promptMode &&
 			!event.repeat &&
 			isAnnotationKey(event) &&
-			!isEditableTarget(event.target)
+			!isEditableTarget(getEventTarget(event))
 		) {
 			const targets = currentAnnotationTargets();
 			if (targets.length > 0) {
@@ -1075,7 +1085,7 @@
 					};
 				}
 				nextEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-				const rect = nextEl.getBoundingClientRect();
+				const rect = viewportRect(nextEl);
 				hoverPosition = { x: rect.right + 10, y: rect.top };
 			}
 		}
@@ -1130,6 +1140,9 @@
 	// Mousemove throttling (perf): coalesce to one update per frame
 	// ============================================================
 	let pendingMouseEvent: MouseEvent | null = null;
+	// Resolved while the event is dispatched: composedPath() is empty afterwards.
+	let pendingMouseTarget: Element | null = null;
+	let pendingMousePoint = { x: 0, y: 0 };
 	let mouseMoveRafId: number | null = null;
 
 	/**
@@ -1141,28 +1154,35 @@
 	 */
 	function handleMouseMove(event: MouseEvent) {
 		pendingMouseEvent = event;
+		pendingMouseTarget = getEventTarget(event);
+		pendingMousePoint = eventPoint(event);
 		if (mouseMoveRafId !== null) return;
 		mouseMoveRafId = requestAnimationFrame(() => {
 			mouseMoveRafId = null;
 			const ev = pendingMouseEvent;
 			pendingMouseEvent = null;
-			if (ev) processMouseMove(ev);
+			if (ev) processMouseMove(pendingMouseTarget, pendingMousePoint);
+			pendingMouseTarget = null;
 		});
 	}
 
-	function processMouseMove(event: MouseEvent) {
+	/**
+	 * `target`: the element under the pointer (inside shadow roots / iframes);
+	 * `point`: the pointer in the top viewport (iframe events are translated).
+	 */
+	function processMouseMove(target: Element | null, point: { x: number; y: number }) {
 		// Toolbar dragging
 		if (toolbarDragging) {
 			toolbarPos = {
-				x: event.clientX - toolbarDragOffset.x,
-				y: event.clientY - toolbarDragOffset.y
+				x: point.x - toolbarDragOffset.x,
+				y: point.y - toolbarDragOffset.y
 			};
 			return;
 		}
 
 		// Drag selection
 		if (isDragging && enableDragSelect) {
-			dragCurrent = { x: event.clientX, y: event.clientY };
+			dragCurrent = { x: point.x, y: point.y };
 
 			// Find elements intersecting the selection box
 			const box = {
@@ -1173,7 +1193,7 @@
 			};
 
 			// Only update hover highlight for drag, actual selection happens on mouseup
-			const elementsInBox = document.elementsFromPoint(
+			const elementsInBox = deepElementsFromPoint(
 				(box.left + box.right) / 2,
 				(box.top + box.bottom) / 2
 			);
@@ -1194,8 +1214,6 @@
 		// element can't change out from under the typed instruction.
 		if (promptMode) return;
 
-		const target = event.target as HTMLElement;
-
 		// Find the closest element with Svelte meta.loc
 		const current = findMetaElement(target);
 		const loc = getSvelteLoc(current);
@@ -1208,7 +1226,7 @@
 				};
 				pluginRegistry.executeHook('onElementHover', current);
 			}
-			hoverPosition = { x: event.clientX, y: event.clientY };
+			hoverPosition = { x: point.x, y: point.y };
 			return;
 		}
 
@@ -1277,7 +1295,7 @@
 		const allActions = [...pluginActions, ...defaultActions];
 		contextMenuActions = allActions.filter((a) => !a.isVisible || a.isVisible(ctx));
 
-		contextMenuPos = { x: event.clientX, y: event.clientY };
+		contextMenuPos = eventPoint(event);
 		contextMenuVisible = true;
 	}
 
@@ -1296,13 +1314,15 @@
 	 */
 	function handleMouseDown(event: MouseEvent) {
 		// Toolbar drag start
-		const target = event.target as HTMLElement;
+		const target = getEventTarget(event);
+		if (!target) return;
+		const point = eventPoint(event);
 		if (target.closest('.sg-toolbar') && event.button === 0) {
 			const toolbar = target.closest('.sg-toolbar') as HTMLElement;
 			toolbarDragging = true;
 			toolbarDragOffset = {
-				x: event.clientX - toolbar.getBoundingClientRect().left,
-				y: event.clientY - toolbar.getBoundingClientRect().top
+				x: point.x - toolbar.getBoundingClientRect().left,
+				y: point.y - toolbar.getBoundingClientRect().top
 			};
 			event.preventDefault();
 			return;
@@ -1316,11 +1336,11 @@
 		if (isReservedClick(event)) return;
 
 		// Don't start drag on our own UI elements
-		if ((event.target as HTMLElement).closest('[class*="svelte-grab-"], [class*="sg-"]')) return;
+		if (target.closest('[class*="svelte-grab-"], [class*="sg-"]')) return;
 
 		isDragging = true;
-		dragStart = { x: event.clientX, y: event.clientY };
-		dragCurrent = { x: event.clientX, y: event.clientY };
+		dragStart = { x: point.x, y: point.y };
+		dragCurrent = { x: point.x, y: point.y };
 	}
 
 	/**
@@ -1626,12 +1646,26 @@
 			document.addEventListener('mouseup', handleMouseUp, true);
 			window.addEventListener('scroll', bumpLayout, true);
 			window.addEventListener('resize', bumpLayout);
+			// Same listeners on same-origin iframe documents (clicks inside an
+			// iframe never reach this document). Skips frames with their own
+			// svelte-grab; picks up iframes added or navigated later.
+			const stopFrameListeners = listenInFrames(document, [
+				{ type: 'click', listener: handleClick as (e: Event) => void, capture: true },
+				{ type: 'keydown', listener: handleKeydown as (e: Event) => void },
+				{ type: 'keyup', listener: handleKeyup as (e: Event) => void },
+				{ type: 'mousemove', listener: handleMouseMove as (e: Event) => void },
+				{ type: 'contextmenu', listener: handleContextMenu as (e: Event) => void, capture: true },
+				{ type: 'mousedown', listener: handleMouseDown as (e: Event) => void, capture: true },
+				{ type: 'mouseup', listener: handleMouseUp, capture: true },
+				{ type: 'scroll', listener: bumpLayout, capture: true }
+			]);
 
 			// Pending annotations survive a remount (the store is per page load).
 			const unsubscribeAnnotations = annotationStore.subscribe(syncAnnotations);
 			syncAnnotations();
 
 			cleanup = () => {
+				stopFrameListeners();
 				unsubscribeAnnotations();
 				window.removeEventListener('scroll', bumpLayout, true);
 				window.removeEventListener('resize', bumpLayout);
@@ -1701,7 +1735,7 @@
 
 {#if isDev && enableMultiSelect && selectedElements.length > 0}
 	{#each selectedElements as selectedEl, idx (idx)}
-		{@const rect = selectedEl.getBoundingClientRect()}
+		{@const rect = viewportRect(selectedEl)}
 		<div
 			class="svelte-grab-highlight svelte-grab-highlight-selected"
 			style="
@@ -1890,7 +1924,7 @@
 {/if}
 
 {#if isDev && selectionMode && hoveredElement && !visible}
-	{@const rect = hoveredElement.getBoundingClientRect()}
+	{@const rect = viewportRect(hoveredElement)}
 	<div
 		class="svelte-grab-highlight"
 		class:svelte-grab-highlight-copied={hoverCopied}

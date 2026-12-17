@@ -1,11 +1,12 @@
 import { findMetaElement, hasSvelteLoc as hasSvelteMeta } from '../utils/component-stack.js';
+import { parentAcrossShadow } from '../utils/deep-dom.js';
 
 /**
  * Find the nearest parent element with __svelte_meta.loc.
- * Starts from el.parentElement (does not include el itself).
+ * Starts from the parent (does not include el itself); crosses a shadow root to its host.
  */
 export function findSvelteParent(el: HTMLElement): HTMLElement | null {
-	return findMetaElement(el.parentElement);
+	return findMetaElement(parentAcrossShadow(el));
 }
 
 /**

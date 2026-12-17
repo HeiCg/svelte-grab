@@ -98,6 +98,7 @@ These are separate TypeScript projects. `src/lib/` uses Svelte's compiler; the r
 - `freeze-animations.ts` — Freezes CSS/SVG/Web Animations API animations and transitions during context capture for a stable visual snapshot; returns an unfreeze cleanup.
 - `freeze-pseudo-states.ts` — Freezes `:hover`/`:focus`/`:focus-visible` by baking computed styles inline during context capture.
 - `freeze-updates.ts` — `freezePageUpdates()` (opt-in `freezeUpdates` prop): wraps the `setTimeout`/`setInterval`/`requestAnimationFrame` globals and holds page callbacks while selecting (nested count, 10 s safety unfreeze). svelte-grab's own timers must use `internalSetTimeout` & co. (SvelteGrab, copy-with-feedback, agent-client and runtime/connection import them aliased as the global names).
+- `deep-dom.ts` — Reaching past the top document's light DOM: `getEventTarget` (`composedPath()[0]`), `parentAcrossShadow`, `deepElementsFromPoint`, `deepQuerySelectorAll`, `composedChildren`, iframe coordinate translation (`viewportRect`, `eventPoint`) and `listenInFrames` (listeners on same-origin iframe documents, skipping frames with their own `__SVELTE_GRAB__`). Open shadow roots and same-origin iframes only; cross-realm safe (`isElement`/`isHTMLElement`, never `instanceof HTMLElement` for elements that may live in an iframe).
 
 ### Security rules (`src/lib/security/`)
 

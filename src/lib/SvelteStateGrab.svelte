@@ -21,6 +21,7 @@
 	import { resolveTheme } from './utils/resolve-theme.js';
 	import { createCopyFeedback } from './utils/copy-with-feedback.js';
 	import { useDevtoolMount } from './utils/use-devtool-mount.svelte.js';
+	import { getEventTarget, listenInFrames } from './utils/deep-dom.js';
 
 	let {
 		modifier = 'alt',
@@ -117,7 +118,9 @@
 		event.preventDefault();
 		event.stopPropagation();
 
-		const target = event.target as HTMLElement;
+		// composedPath: inside an open shadow root `event.target` is the host.
+		const target = getEventTarget(event) as HTMLElement | null;
+		if (!target) return;
 		const svelteEl = findSvelteElement(target);
 		if (!svelteEl) {
 			const tag = target.tagName?.toLowerCase() || 'unknown';
@@ -151,8 +154,13 @@
 		() => {
 			document.addEventListener('click', handleClick, true);
 			document.addEventListener('keydown', handleKeydown);
+			const stopFrames = listenInFrames(document, [
+				{ type: 'click', listener: handleClick as (e: Event) => void, capture: true },
+				{ type: 'keydown', listener: handleKeydown as (e: Event) => void }
+			]);
 
 			return () => {
+				stopFrames();
 				document.removeEventListener('click', handleClick, true);
 				document.removeEventListener('keydown', handleKeydown);
 			};

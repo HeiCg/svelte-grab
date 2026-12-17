@@ -21,6 +21,7 @@
 import { analyzeA11y } from '../utils/a11y-checker.js';
 import { findMetaElement, getSvelteLoc } from '../utils/component-stack.js';
 import { overflowAxes } from '../utils/overflow.js';
+import { deepElementsFromPoint } from '../utils/deep-dom.js';
 import { shortenPath } from '../utils/shared.js';
 import { computeName, computeRole } from './aria.js';
 import { consoleCapture, type ConsoleCapture, type ConsoleEntry } from './console-capture.js';
@@ -162,12 +163,14 @@ function result(
 
 // ------------------------------------------------------------------ visible
 
-/** The topmost page element at a point, skipping svelte-grab's own overlay. */
+/**
+ * The topmost page element at a point, skipping svelte-grab's own overlay.
+ * Looks into open shadow roots and same-origin iframes (deep-dom.ts).
+ */
 function hitTest(doc: Document, x: number, y: number): Element | null | undefined {
 	const d = doc as Document & { elementsFromPoint?: (x: number, y: number) => Element[] };
 	if (typeof d.elementsFromPoint === 'function') {
-		const all = d.elementsFromPoint(x, y);
-		if (Array.isArray(all)) return all.find((e) => !isInOwnUi(e)) ?? null;
+		return deepElementsFromPoint(x, y, doc).find((e) => !isInOwnUi(e)) ?? null;
 	}
 	if (typeof doc.elementFromPoint === 'function') {
 		const hit = doc.elementFromPoint(x, y);
@@ -316,7 +319,8 @@ export function pageOverflowOffenders(
 	const view = doc.defaultView!;
 	const scrollX = view.scrollX || 0;
 	const candidates: { el: Element; right: number; by: number }[] = [];
-	for (const el of allPageElements(doc)) {
+	// Iframe content cannot widen this page (the iframe clips it): skip frames.
+	for (const el of allPageElements(doc, { frames: false })) {
 		const r = el.getBoundingClientRect();
 		if (r.width === 0 || r.height === 0) continue;
 		const right = r.right + scrollX;

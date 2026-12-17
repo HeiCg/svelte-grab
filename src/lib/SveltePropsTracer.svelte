@@ -24,6 +24,13 @@
 	import { createCopyFeedback } from './utils/copy-with-feedback.js';
 	import { useDevtoolMount } from './utils/use-devtool-mount.svelte.js';
 	import { isInOwnUi } from './runtime/node-info.js';
+	import {
+		deepElementsFromPoint,
+		eventPoint,
+		getEventTarget,
+		isElement,
+		listenInFrames
+	} from './utils/deep-dom.js';
 
 	let {
 		modifier = 'alt',
@@ -234,9 +241,11 @@
 	 * svelte-grab's own UI.
 	 */
 	function pageTarget(event: MouseEvent): HTMLElement {
-		const target = event.target as HTMLElement;
-		if (!(target instanceof Element) || !isInOwnUi(target)) return target;
-		for (const el of document.elementsFromPoint(event.clientX, event.clientY)) {
+		// composedPath: inside an open shadow root `event.target` is the host.
+		const target = (getEventTarget(event) ?? event.target) as HTMLElement;
+		if (!isElement(target) || !isInOwnUi(target)) return target;
+		const point = eventPoint(event);
+		for (const el of deepElementsFromPoint(point.x, point.y)) {
 			if (!isInOwnUi(el)) return el as HTMLElement;
 		}
 		return target;
@@ -280,7 +289,12 @@
 		() => {
 			document.addEventListener('dblclick', handleClick, true);
 			document.addEventListener('keydown', handleKeydown);
+			const stopFrames = listenInFrames(document, [
+				{ type: 'dblclick', listener: handleClick as (e: Event) => void, capture: true },
+				{ type: 'keydown', listener: handleKeydown as (e: Event) => void }
+			]);
 			return () => {
+				stopFrames();
 				document.removeEventListener('dblclick', handleClick, true);
 				document.removeEventListener('keydown', handleKeydown);
 			};
