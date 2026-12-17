@@ -101,7 +101,7 @@ describe('svelte-grab/primitives', () => {
 		expect(text).toContain('Element: <button> "Buy now"');
 		expect(text).toContain('Component: <Card>');
 		expect(text).toContain('Component Stack:');
-		expect(text).toContain('{#each} (src/lib/Card.svelte:7)');
+		expect(text).toContain('{#each} item 1 of 1 (src/lib/Card.svelte:7)');
 		expect(text).toContain('Card (src/App.svelte:10)');
 		const withHtml = formatElementContext(button, { includeHtml: true });
 		expect(withHtml).toContain('data-testid="buy"');
