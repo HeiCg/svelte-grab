@@ -318,6 +318,7 @@ export function svelteGrab(options: SvelteGrabViteOptions = {}): Plugin {
 	const version = readVersion();
 	let root = toPosix(process.cwd());
 	let base = '/';
+	let cspNonce: string | undefined;
 
 	const plugin: Plugin = {
 		name: 'svelte-grab',
@@ -333,6 +334,7 @@ export function svelteGrab(options: SvelteGrabViteOptions = {}): Plugin {
 		configResolved(config) {
 			root = toPosix(config.root);
 			base = config.base || '/';
+			cspNonce = config.html?.cspNonce || undefined;
 		},
 
 		resolveId(id) {
@@ -362,7 +364,10 @@ export function svelteGrab(options: SvelteGrabViteOptions = {}): Plugin {
 					tag: 'script',
 					attrs: {
 						type: 'module',
-						src: `${base.replace(/\/?$/, '/')}@id/__x00__${VIRTUAL_CLIENT_ID}`
+						src: `${base.replace(/\/?$/, '/')}@id/__x00__${VIRTUAL_CLIENT_ID}`,
+						// Vite adds `html.cspNonce` to tags in the HTML too; explicit here so
+						// the client loads under `script-src 'nonce-…'` whatever the hook order.
+						...(cspNonce ? { nonce: cspNonce } : {})
 					},
 					injectTo: 'head'
 				}

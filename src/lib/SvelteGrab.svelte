@@ -67,6 +67,7 @@
 		hasReservedModifier,
 		type GrabHotkey
 	} from './utils/hotkeys.js';
+	import { setCspNonce } from './utils/csp-nonce.js';
 	import {
 		getComponentStack as getComponentStackPure,
 		findMetaElement,
@@ -136,8 +137,13 @@
 		hotkeys = 'full',
 		reservedModifiers = [],
 		reservedContextMenuModifiers = [],
-		yieldDoubleClick = false
+		yieldDoubleClick = false,
+		genericComponentPatterns,
+		nonce
 	}: SvelteGrabProps = $props();
+
+	// Injected <style> elements carry the CSP nonce (prop, else the page's).
+	onMount(() => setCspNonce(nonce));
 
 	/** Whether a shortcut is active under the `hotkeys` set ('full' keeps all). */
 	function hotkeyOn(hotkey: GrabHotkey): boolean {
@@ -405,7 +411,8 @@
 		includeHtml,
 		getHTMLPreview,
 		extractComponentName,
-		shortenPath
+		shortenPath,
+		genericComponentPatterns
 	});
 
 	function formatForAgent(entries: StackEntry[], element?: HTMLElement | null): string {

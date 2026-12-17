@@ -4,6 +4,8 @@
  * ensure a stable visual snapshot.
  */
 
+import { applyNonce } from './csp-nonce.js';
+
 const FREEZE_STYLE_ID = 'data-svelte-grab-freeze';
 const FREEZE_ATTR = 'data-svelte-grab-frozen';
 
@@ -14,7 +16,7 @@ export function freezeGlobalAnimations(): () => void {
 	let cleaned = false;
 
 	// 1. Inject global style to pause animations and kill transitions
-	const style = document.createElement('style');
+	const style = applyNonce(document.createElement('style'));
 	style.setAttribute(FREEZE_STYLE_ID, '');
 	style.textContent = `*, *::before, *::after { animation-play-state: paused !important; transition: none !important; }`;
 	document.head.appendChild(style);
@@ -115,7 +117,7 @@ export function freezeElementAnimations(elements: Element[]): () => void {
 	}
 
 	// Inject scoped style
-	const style = document.createElement('style');
+	const style = applyNonce(document.createElement('style'));
 	style.setAttribute(FREEZE_STYLE_ID, 'scoped');
 	style.textContent = [
 		`[${FREEZE_ATTR}], [${FREEZE_ATTR}] * {`,

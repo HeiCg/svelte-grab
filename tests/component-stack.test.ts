@@ -7,7 +7,8 @@ import {
 	findMetaElement,
 	walkDevStack,
 	extractComponentName,
-	getComponentStack
+	getComponentStack,
+	getEachItemPosition
 } from '../src/lib/utils/component-stack.js';
 import type { DevStackEntry, SvelteMeta } from '../src/lib/types.js';
 
@@ -267,5 +268,129 @@ describe('getComponentStack', () => {
 		const el = attach(document.createElement('div'), '/src/lib/Card.svelte', 8, chain);
 		document.body.appendChild(el);
 		expect(getComponentStack(el, notExcluded)).toHaveLength(1);
+	});
+});
+
+describe('getEachItemPosition / each item index in getComponentStack', () => {
+	const notExcluded = () => false;
+
+	beforeEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	/**
+	 * Mirrors Svelte for:
+	 *
+	 *   List.svelte: line 5  <ul>
+	 *                line 6    {#each items as item}
+	 *                line 7      <li><span>{item}</span></li>
+	 *
+	 * Every <li>/<span> of the block shares the SAME `each` entry object.
+	 */
+	function buildList(n: number) {
+		const page = entry('component', '/src/App.svelte', 3, null, 'List');
+		const each = entry('each', '/src/lib/List.svelte', 6, page);
+		const ul = attach(document.createElement('ul'), '/src/lib/List.svelte', 5, page);
+		const items: HTMLElement[] = [];
+		for (let i = 0; i < n; i++) {
+			const li = attach(document.createElement('li'), '/src/lib/List.svelte', 7, each);
+			const span = attach(document.createElement('span'), '/src/lib/List.svelte', 7, each);
+			(span as WithMeta).__svelte_meta!.loc.column = 10;
+			li.appendChild(span);
+			ul.appendChild(li);
+			items.push(li);
+		}
+		document.body.appendChild(ul);
+		return { ul, each, items };
+	}
+
+	it('gives the item index and count of the element inside its each block', () => {
+		const { each, items } = buildList(5);
+		expect(getEachItemPosition(items[2], each)).toEqual({ index: 2, count: 5 });
+		expect(getEachItemPosition(items[0], each)).toEqual({ index: 0, count: 5 });
+	});
+
+	it('uses the item root for a nested element of the same item', () => {
+		const { each, items } = buildList(4);
+		const span = items[3].querySelector('span')!;
+		expect(getEachItemPosition(span, each)).toEqual({ index: 3, count: 4 });
+	});
+
+	it('ignores siblings from another block or with another loc', () => {
+		const { ul, each, items } = buildList(3);
+		const other = entry('each', '/src/lib/List.svelte', 6, null);
+		ul.appendChild(attach(document.createElement('li'), '/src/lib/List.svelte', 7, other));
+		ul.appendChild(attach(document.createElement('li'), '/src/lib/List.svelte', 9, each));
+		ul.insertBefore(document.createElement('li'), items[0]);
+		expect(getEachItemPosition(items[1], each)).toEqual({ index: 1, count: 3 });
+	});
+
+	it('returns null for an element outside the block', () => {
+		const { ul, each } = buildList(2);
+		expect(getEachItemPosition(ul, each)).toBe(null);
+	});
+
+	it('adds itemIndex/itemCount to the each entry of the stack only', () => {
+		const { items } = buildList(10);
+		const stack = getComponentStack(items[2].querySelector('span')!, notExcluded);
+		const eachEntry = stack.find((s) => s.type === 'each');
+		expect(eachEntry).toMatchObject({ itemIndex: 2, itemCount: 10 });
+		for (const s of stack.filter((s) => s.type !== 'each')) {
+			expect(s.itemIndex).toBeUndefined();
+			expect(s.itemCount).toBeUndefined();
+		}
+	});
+
+	it('handles nested each blocks: inner position per outer item, outer from the outer row', () => {
+		// Grid.svelte: line 2 {#each rows as row}
+		//              line 3   <div class="row">
+		//              line 4     {#each row as cell}
+		//              line 5       <span>
+		// Each row gets its OWN inner `each` entry (created inside the outer item).
+		const outer = entry('each', '/src/lib/Grid.svelte', 2, null);
+		const container = document.createElement('section');
+		const cells: HTMLElement[][] = [];
+		for (let r = 0; r < 3; r++) {
+			const row = attach(document.createElement('div'), '/src/lib/Grid.svelte', 3, outer);
+			const inner = entry('each', '/src/lib/Grid.svelte', 4, outer);
+			const rowCells: HTMLElement[] = [];
+			for (let c = 0; c < 4; c++) {
+				const cell = attach(document.createElement('span'), '/src/lib/Grid.svelte', 5, inner);
+				row.appendChild(cell);
+				rowCells.push(cell);
+			}
+			container.appendChild(row);
+			cells.push(rowCells);
+		}
+		document.body.appendChild(container);
+
+		const stack = getComponentStack(cells[1][2], notExcluded);
+		const eachEntries = stack.filter((s) => s.type === 'each');
+		expect(eachEntries.map((s) => [s.line, s.itemIndex, s.itemCount])).toEqual([
+			[4, 2, 4],
+			[2, 1, 3]
+		]);
+	});
+
+	it('leaves the each entry without a position when no element is a direct item', () => {
+		// {#each outer}{#each inner}<li/>{/each}{/each}: no element's nearest
+		// each block is the outer one.
+		const outer = entry('each', '/src/lib/X.svelte', 1, null);
+		const inner = entry('each', '/src/lib/X.svelte', 2, outer);
+		const li = attach(document.createElement('li'), '/src/lib/X.svelte', 3, inner);
+		document.body.appendChild(li);
+		const stack = getComponentStack(li, notExcluded);
+		expect(stack.find((s) => s.line === 2)).toMatchObject({ itemIndex: 0, itemCount: 1 });
+		const outerEntry = stack.find((s) => s.line === 1)!;
+		expect(outerEntry.itemIndex).toBeUndefined();
+		expect(outerEntry.itemCount).toBeUndefined();
+	});
+
+	it('does not report a position for non-each elements', () => {
+		const chain = entry('if', '/src/lib/A.svelte', 1, null);
+		const el = attach(document.createElement('div'), '/src/lib/A.svelte', 2, chain);
+		document.body.appendChild(el);
+		const stack = getComponentStack(el, notExcluded);
+		expect(stack.every((s) => s.itemIndex === undefined)).toBe(true);
 	});
 });

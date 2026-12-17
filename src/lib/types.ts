@@ -58,6 +58,14 @@ export interface StackEntry {
 	componentName?: string;
 	/** Snippet rendered by a `'render'` entry (Svelte 5.58+). */
 	snippetName?: string;
+	/**
+	 * On an `'each'` entry: 0-based position of the grabbed element's item in
+	 * the rendered list (the `i` of `{#each items as item, i}`), derived from
+	 * the DOM. Absent when it cannot be determined.
+	 */
+	itemIndex?: number;
+	/** On an `'each'` entry: number of rendered items of the block (with `itemIndex`). */
+	itemCount?: number;
 }
 
 /**
@@ -213,6 +221,24 @@ export interface SvelteGrabProps {
 	 * Default: false
 	 */
 	yieldDoubleClick?: boolean;
+	/**
+	 * File patterns of generic UI components (shadcn-style `components/ui`,
+	 * headless libraries). Stack entries located in these files collapse into
+	 * one `… N UI primitives (Button, Slot)` line in the agent output, and the
+	 * `Component:` line names the nearest app component (`<SettingsForm> (via
+	 * <Button>)`). Strings match as a substring of the path, RegExps with
+	 * `test()`. `[]` turns collapsing off. When every entry is generic the full
+	 * stack is kept. Default: `DEFAULT_GENERIC_COMPONENT_PATTERNS`
+	 * (`/components/ui/`, `/node_modules/`, `/bits-ui/`, `/melt/`,
+	 * `/@melt-ui/`, `/@ark-ui/`)
+	 */
+	genericComponentPatterns?: (string | RegExp)[];
+	/**
+	 * CSP nonce put on the `<style>` elements svelte-grab injects (animation
+	 * freeze, a11y highlights). Default: read from the page
+	 * (`meta[property="csp-nonce"]`, then `style[nonce]`, then `script[nonce]`)
+	 */
+	nonce?: string;
 }
 
 // ============================================================
@@ -697,6 +723,10 @@ export interface SvelteDevKitProps {
 	 * context menu is off). Default: 'full'
 	 */
 	hotkeys?: HotkeysMode;
+	/** Generic UI component file patterns (see SvelteGrabProps). Default: DEFAULT_GENERIC_COMPONENT_PATTERNS */
+	genericComponentPatterns?: (string | RegExp)[];
+	/** CSP nonce for injected `<style>` elements (see SvelteGrabProps). Default: read from the page */
+	nonce?: string;
 }
 
 // ============================================================

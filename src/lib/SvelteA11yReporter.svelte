@@ -10,6 +10,7 @@
 	import { createCopyFeedback } from './utils/copy-with-feedback.js';
 	import { useDevtoolMount } from './utils/use-devtool-mount.svelte.js';
 	import { matchesSecondaryModifier } from './utils/hotkeys.js';
+	import { applyNonce } from './utils/csp-nonce.js';
 
 	let {
 		modifier = 'alt',
@@ -147,7 +148,7 @@
 			}
 		}
 		// Inject highlight CSS
-		highlightStyleEl = document.createElement('style');
+		highlightStyleEl = applyNonce(document.createElement('style'));
 		highlightStyleEl.textContent = `
 			[data-sg-a11y-highlight="critical"] { outline: 2px solid #ef4444 !important; outline-offset: 2px; }
 			[data-sg-a11y-highlight="warning"] { outline: 2px solid #fbbf24 !important; outline-offset: 2px; }

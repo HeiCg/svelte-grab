@@ -4,7 +4,7 @@ import { MAX_INSPECT_TEXT, uiInspect } from '../src/lib/runtime/inspect.js';
 import { RefRegistry, REF_ATTR, refRegistry } from '../src/lib/runtime/refs.js';
 import { dispatchRuntimeCommand } from '../src/lib/runtime/commands.js';
 import type { InspectableLookup } from '../src/lib/utils/state-capture.js';
-import { buildFixture, component, h, meta, setBox } from './runtime-helpers.js';
+import { block, buildFixture, component, h, meta, setBox } from './runtime-helpers.js';
 
 let registry: RefRegistry;
 
@@ -351,5 +351,44 @@ describe('ui_inspect', () => {
 		if (out.ok) expect(out.result.text).toContain('STACK');
 		const bad = await dispatchRuntimeCommand('ui_inspect', { ref: 'e424242' });
 		expect(bad).toMatchObject({ ok: false, error: expect.stringMatching(/Unknown ref/) });
+	});
+});
+
+describe('ui_inspect stack: each items and generic UI components', () => {
+	it('shows the {#each} item position in STACK and in data', () => {
+		const list = component('List', '/src/App.svelte', 3);
+		const each = block('each', '/src/lib/List.svelte', 2, list);
+		const ul = meta(h('ul'), '/src/lib/List.svelte', 1, 1, list);
+		const lis = ['a', 'b', 'c', 'd'].map((t) =>
+			meta(h('li', {}, t), '/src/lib/List.svelte', 3, 3, each)
+		);
+		ul.append(...lis);
+		document.body.append(ul);
+
+		const { text, data } = inspect({ ref: registry.refFor(lis[2]), include: ['stack'] });
+		expect(section(text, 'STACK').join('\n')).toContain(
+			'{#each} item 3 of 4 (src/lib/List.svelte:2)'
+		);
+		const entries = (data as { stack: { type: string; itemIndex?: number; itemCount?: number }[] })
+			.stack;
+		expect(entries.find((e) => e.type === 'each')).toMatchObject({ itemIndex: 2, itemCount: 4 });
+	});
+
+	it('collapses generic UI component entries in STACK', () => {
+		const form = component('SettingsForm', '/src/routes/+page.svelte', 4);
+		const button = component('Button', '/src/lib/SettingsForm.svelte', 20, form);
+		const btn = meta(
+			h('button', {}, 'Save'),
+			'/src/lib/components/ui/button/Button.svelte',
+			12,
+			2,
+			button
+		);
+		document.body.append(btn);
+
+		const { text } = inspect({ ref: registry.refFor(btn), include: ['stack'] });
+		const stack = section(text, 'STACK').join('\n');
+		expect(stack).toContain('Component: <SettingsForm> (via <Button>)');
+		expect(stack).toContain('… 1 UI primitive (Button)');
 	});
 });

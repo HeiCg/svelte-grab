@@ -12,6 +12,7 @@ export { default as SvelteDevKit } from './SvelteDevKit.svelte';
 export { PluginRegistry } from './core/plugin-registry.js';
 export { createGlobalAPI, destroyGlobalAPI } from './core/global-api.js';
 export { inspectable, uninspectable } from './utils/inspectable.js';
+export { DEFAULT_GENERIC_COMPONENT_PATTERNS } from './utils/agent-format.js';
 
 // Types
 export type {
