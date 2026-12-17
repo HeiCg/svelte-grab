@@ -26,7 +26,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Plugin } from 'vite';
+import type { Plugin, PluginOption } from 'vite';
 
 /** Import specifier of the client module. */
 export const VIRTUAL_CLIENT_ID = 'virtual:svelte-grab/client';
@@ -301,21 +301,40 @@ function clientGraph(server: DevServerLike): ModuleGraphLike | undefined {
 	return server.environments?.client?.moduleGraph ?? server.moduleGraph;
 }
 
+/** Whether SvelteKit is among `plugins` (nested arrays and promises, as `sveltekit()` returns). */
+export async function usesSvelteKit(plugins: PluginOption): Promise<boolean> {
+	const option = await plugins;
+	if (!option) return false;
+	if (Array.isArray(option)) {
+		for (const item of option) if (await usesSvelteKit(item)) return true;
+		return false;
+	}
+	return option.name.startsWith('vite-plugin-sveltekit');
+}
+
 export function svelteGrab(options: SvelteGrabViteOptions = {}): Plugin {
 	const hmrBridge = options.hmrBridge !== false;
 	const importers = options.importers !== false;
 	const version = readVersion();
 	let root = toPosix(process.cwd());
 	let base = '/';
+	let cspNonce: string | undefined;
 
-	return {
+	const plugin: Plugin = {
 		name: 'svelte-grab',
 		apply: 'serve',
 		enforce: 'post',
 
+		async config(config) {
+			// SvelteKit renders its own HTML: the hook never runs there, and Kit 3
+			// warns about every plugin that has it. Removed before Kit looks.
+			if (await usesSvelteKit(config.plugins)) delete plugin.transformIndexHtml;
+		},
+
 		configResolved(config) {
 			root = toPosix(config.root);
 			base = config.base || '/';
+			cspNonce = config.html?.cspNonce || undefined;
 		},
 
 		resolveId(id) {
@@ -345,7 +364,10 @@ export function svelteGrab(options: SvelteGrabViteOptions = {}): Plugin {
 					tag: 'script',
 					attrs: {
 						type: 'module',
-						src: `${base.replace(/\/?$/, '/')}@id/__x00__${VIRTUAL_CLIENT_ID}`
+						src: `${base.replace(/\/?$/, '/')}@id/__x00__${VIRTUAL_CLIENT_ID}`,
+						// Vite adds `html.cspNonce` to tags in the HTML too; explicit here so
+						// the client loads under `script-src 'nonce-…'` whatever the hook order.
+						...(cspNonce ? { nonce: cspNonce } : {})
 					},
 					injectTo: 'head'
 				}
@@ -364,6 +386,7 @@ export function svelteGrab(options: SvelteGrabViteOptions = {}): Plugin {
 			);
 		}
 	};
+	return plugin;
 }
 
 export default svelteGrab;

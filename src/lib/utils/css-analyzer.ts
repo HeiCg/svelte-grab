@@ -382,32 +382,40 @@ export function detectRuleSource(rule: CSSStyleRule, sheet: CSSStyleSheet): Styl
 	};
 }
 
+/** CSSRule.type values (checked by number: rules from an iframe are another realm's classes). */
+const STYLE_RULE = 1;
+const MEDIA_RULE = 4;
+const SUPPORTS_RULE = 12;
+
 /**
  * Recursively collect CSSStyleRules from a rule list, descending into @media rules
- * that match the current viewport
+ * that match the current viewport (`view`: the element's window)
  */
 function collectStyleRules(
 	ruleList: CSSRuleList,
-	sheet: CSSStyleSheet
+	sheet: CSSStyleSheet,
+	view: Window = window
 ): { rule: CSSStyleRule; sheet: CSSStyleSheet }[] {
 	const results: { rule: CSSStyleRule; sheet: CSSStyleSheet }[] = [];
 
 	for (let i = 0; i < ruleList.length; i++) {
 		const rule = ruleList[i];
-		if (rule instanceof CSSStyleRule) {
-			results.push({ rule, sheet });
-		} else if (rule instanceof CSSMediaRule) {
+		if (rule.type === STYLE_RULE) {
+			results.push({ rule: rule as CSSStyleRule, sheet });
+		} else if (rule.type === MEDIA_RULE) {
+			const media = rule as CSSMediaRule;
 			try {
-				if (window.matchMedia(rule.conditionText).matches) {
-					results.push(...collectStyleRules(rule.cssRules, sheet));
+				if (view.matchMedia(media.conditionText ?? media.media.mediaText).matches) {
+					results.push(...collectStyleRules(media.cssRules, sheet, view));
 				}
 			} catch {
 				// Invalid media query
 			}
-		} else if (rule instanceof CSSSupportsRule) {
+		} else if (rule.type === SUPPORTS_RULE) {
+			const supports = rule as CSSSupportsRule;
 			try {
-				if (CSS.supports(rule.conditionText)) {
-					results.push(...collectStyleRules(rule.cssRules, sheet));
+				if (CSS.supports(supports.conditionText)) {
+					results.push(...collectStyleRules(supports.cssRules, sheet, view));
 				}
 			} catch {
 				// Invalid supports query
@@ -416,6 +424,29 @@ function collectStyleRules(
 	}
 
 	return results;
+}
+
+/**
+ * Stylesheets that can style `element`: those of its own document, or of the
+ * open shadow root it lives in (document styles do not cross into a shadow
+ * tree), plus constructed `adoptedStyleSheets`.
+ */
+function stylesheetsFor(element: Element): CSSStyleSheet[] {
+	const root = element.getRootNode() as (Document | ShadowRoot) & {
+		adoptedStyleSheets?: CSSStyleSheet[];
+	};
+	const sheets: CSSStyleSheet[] = [];
+	if (root.styleSheets) {
+		sheets.push(...Array.from(root.styleSheets));
+	} else if (typeof root.querySelectorAll === 'function') {
+		// Environments without ShadowRoot.styleSheets: read the <style>/<link> sheets.
+		for (const node of Array.from(root.querySelectorAll('style, link[rel~="stylesheet"]'))) {
+			const sheet = (node as HTMLStyleElement).sheet;
+			if (sheet) sheets.push(sheet);
+		}
+	}
+	if (Array.isArray(root.adoptedStyleSheets)) sheets.push(...root.adoptedStyleSheets);
+	return sheets;
 }
 
 /**
@@ -428,8 +459,8 @@ export function getMatchingRules(
 	let order = 0;
 
 	try {
-		for (let i = 0; i < document.styleSheets.length; i++) {
-			const sheet = document.styleSheets[i];
+		const view = element.ownerDocument?.defaultView ?? window;
+		for (const sheet of stylesheetsFor(element)) {
 			let rules: CSSRuleList;
 			try {
 				rules = sheet.cssRules;
@@ -438,7 +469,7 @@ export function getMatchingRules(
 				continue;
 			}
 
-			const styleRules = collectStyleRules(rules, sheet);
+			const styleRules = collectStyleRules(rules, sheet, view);
 			for (const { rule, sheet: ruleSheet } of styleRules) {
 				try {
 					if (element.matches(rule.selectorText)) {
@@ -504,7 +535,7 @@ export function analyzeStyles(element: HTMLElement): {
 	conflicts: StyleConflict[];
 	inlineStyles: Record<string, string>;
 } {
-	const computed = window.getComputedStyle(element);
+	const computed = (element.ownerDocument?.defaultView ?? window).getComputedStyle(element);
 	const matchingRules = getMatchingRules(element);
 
 	// Collect inline styles

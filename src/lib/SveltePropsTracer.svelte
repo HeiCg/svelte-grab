@@ -16,6 +16,7 @@
 		isExcludedPath,
 		getElementPreview
 	} from './utils/shared.js';
+	import { blockLabel } from './utils/agent-format.js';
 	import { registerToolOutput } from './utils/unified-export.js';
 	import DevToolPopup from './ui/DevToolPopup.svelte';
 	import DevToolButton from './ui/DevToolButton.svelte';
@@ -23,6 +24,13 @@
 	import { createCopyFeedback } from './utils/copy-with-feedback.js';
 	import { useDevtoolMount } from './utils/use-devtool-mount.svelte.js';
 	import { isInOwnUi } from './runtime/node-info.js';
+	import {
+		deepElementsFromPoint,
+		eventPoint,
+		getEventTarget,
+		isElement,
+		listenInFrames
+	} from './utils/deep-dom.js';
 
 	let {
 		modifier = 'alt',
@@ -117,7 +125,7 @@
 				componentName: isBlock ? null : item.componentName,
 				depth: isBlock ? depth : depth + 1,
 				kind: item.kind,
-				...(isBlock ? { blockType: String(item.type) } : {})
+				...(isBlock ? { blockType: String(item.type), snippetName: item.snippetName } : {})
 			});
 			if (added && !isBlock) depth++;
 		}
@@ -152,11 +160,11 @@
 
 	/**
 	 * Display label for a trace node: `<Name>` for components/elements,
-	 * `{#if}` / `{#each}` / `{@render}` for blocks.
+	 * `{#if}` / `{#each}` / `{@render row()}` for blocks.
 	 */
 	function nodeLabel(node: PropTraceNode): string {
 		if (node.kind === 'block') {
-			return node.blockType === 'render' ? '{@render}' : `{#${node.blockType ?? 'block'}}`;
+			return blockLabel(node.blockType ?? 'block', node.snippetName) ?? '';
 		}
 		return `<${node.componentName || 'element'}>`;
 	}
@@ -233,9 +241,11 @@
 	 * svelte-grab's own UI.
 	 */
 	function pageTarget(event: MouseEvent): HTMLElement {
-		const target = event.target as HTMLElement;
-		if (!(target instanceof Element) || !isInOwnUi(target)) return target;
-		for (const el of document.elementsFromPoint(event.clientX, event.clientY)) {
+		// composedPath: inside an open shadow root `event.target` is the host.
+		const target = (getEventTarget(event) ?? event.target) as HTMLElement;
+		if (!isElement(target) || !isInOwnUi(target)) return target;
+		const point = eventPoint(event);
+		for (const el of deepElementsFromPoint(point.x, point.y)) {
 			if (!isInOwnUi(el)) return el as HTMLElement;
 		}
 		return target;
@@ -279,7 +289,12 @@
 		() => {
 			document.addEventListener('dblclick', handleClick, true);
 			document.addEventListener('keydown', handleKeydown);
+			const stopFrames = listenInFrames(document, [
+				{ type: 'dblclick', listener: handleClick as (e: Event) => void, capture: true },
+				{ type: 'keydown', listener: handleKeydown as (e: Event) => void }
+			]);
 			return () => {
+				stopFrames();
 				document.removeEventListener('dblclick', handleClick, true);
 				document.removeEventListener('keydown', handleKeydown);
 			};
@@ -326,11 +341,11 @@
 							<span class="sg-trace-component">{nodeLabel(node)}</span>
 							<span class="sg-trace-file">{shortenPath(node.file)}:{node.line}</span>
 							{#if node.propsProxy && Object.keys(node.propsProxy).length > 0}
-								<span class="sg-trace-attrs"
-									>{Object.entries(node.propsProxy)
+								<span class="sg-trace-attrs">
+									{Object.entries(node.propsProxy)
 										.map(([k, v]) => `${k}="${v}"`)
-										.join(' ')}</span
-								>
+										.join(' ')}
+								</span>
 							{/if}
 							{#if i === 0}
 								<span class="sg-trace-marker">← target</span>
@@ -355,8 +370,10 @@
 			<DevToolButton
 				onclick={() => {
 					if (trace) copyFb.copy(formatForAgent(trace));
-				}}>Copy for Agent</DevToolButton
+				}}
 			>
+				Copy for Agent
+			</DevToolButton>
 		{/snippet}
 	</DevToolPopup>
 {/if}

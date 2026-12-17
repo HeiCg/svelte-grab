@@ -201,6 +201,77 @@ describe('audit: SvelteKit rules', () => {
 	});
 });
 
+describe('audit: SvelteKit 3 projects', () => {
+	const rules = (files: Record<string, string>) =>
+		audit({ path: makeProject(files) }).findings.map((f) => `${f.rule} ${f.file}`);
+	const SECRET = 'Zx81kQpL0vN3' + 'rT7yBw92HsJd5FgA6cMe';
+	const ENV_TS = `import { defineEnvVars } from '@sveltejs/kit/env';
+export const variables = defineEnvVars({
+	// public: true is for the browser
+	PAYMENT_SECRET: { public: true, schema: (v) => v },
+	SESSION_SECRET: {},
+	OTHER_SECRET: { public: false, description: 'public: true' },
+	GA_ID: { public: true }
+});
+`;
+
+	it('flags .env values declared public in src/env.ts, without a prefix and redacted', () => {
+		const { findings } = audit({
+			path: makeProject({
+				'src/env.ts': ENV_TS,
+				'.env': `SESSION_SECRET=${SECRET}\nOTHER_SECRET=${SECRET}\nGA_ID=G-123\nPAYMENT_SECRET=${SECRET}\n`
+			})
+		});
+		expect(findings).toMatchObject([
+			{ rule: 'env/public-secret', file: '.env', line: 4, severity: 'high' }
+		]);
+		expect(findings[0].fix).toContain('$app/env/private');
+		expect(JSON.stringify(findings)).not.toContain(SECRET);
+	});
+
+	it('flags the declaration when no .env file has a value', () => {
+		const { findings } = audit({
+			path: makeProject({ 'src/env.ts': ENV_TS, '.env.example': 'PAYMENT_SECRET=\n' })
+		});
+		expect(findings).toMatchObject([
+			{ rule: 'env/public-secret', file: 'src/env.ts', line: 4, verdict: 'needs_validation' }
+		]);
+	});
+
+	it('keeps apps of a monorepo apart', () => {
+		expect(
+			rules({
+				'apps/a/src/env.ts': 'export const variables = { API_SECRET: { public: true } };\n',
+				'apps/b/src/env.ts': 'export const variables = { API_SECRET: {} };\n',
+				'apps/b/.env': `API_SECRET=${SECRET}\n`
+			})
+		).toEqual(['env/public-secret apps/a/src/env.ts']);
+	});
+
+	it('csp-missing reads the sveltekit() options in vite.config', () => {
+		const config = (options: string) => ({
+			'vite.config.ts': `import { sveltekit } from '@sveltejs/kit/vite';\nexport default { plugins: [sveltekit(${options})] };\n`
+		});
+		expect(rules(config('{ adapter: adapter() }'))).toEqual(['kit/csp-missing vite.config.ts']);
+		expect(rules(config("{ csp: { mode: 'auto' } }"))).toEqual([]);
+		// Kit 2: svelte.config holds the options and is reported once.
+		expect(rules({ ...config(''), 'svelte.config.js': 'export default { kit: {} };\n' })).toEqual([
+			'kit/csp-missing svelte.config.js'
+		]);
+		expect(rules({ 'vite.config.ts': 'export default { plugins: [svelte()] };\n' })).toEqual([]);
+	});
+
+	it('flags csrf.checkOrigin: false in either config', () => {
+		const csrf = 'csp: {}, csrf: { checkOrigin: false }';
+		expect(rules({ 'svelte.config.js': `export default { kit: { ${csrf} } };\n` })).toEqual([
+			'kit/csrf-check-disabled svelte.config.js'
+		]);
+		expect(
+			rules({ 'vite.config.js': `export default { plugins: [sveltekit({ ${csrf} })] };\n` })
+		).toEqual(['kit/csrf-check-disabled vite.config.js']);
+	});
+});
+
 describe('audit: result shape', () => {
 	it('validates against the schema, ids are stable, findings sorted by severity', () => {
 		expect(validateAuditReport(result)).toEqual({ valid: true, errors: [] });

@@ -31,6 +31,14 @@ describe('dom-navigation', () => {
 			expect(findSvelteParent(child)).toBe(grandparent);
 		});
 
+		it('crosses from a shadow root to its host (ArrowUp out of a custom element)', () => {
+			const host = tag(document.createElement('div'));
+			document.body.appendChild(host);
+			const inner = tag(document.createElement('button'));
+			host.attachShadow({ mode: 'open' }).appendChild(inner);
+			expect(findSvelteParent(inner)).toBe(host);
+		});
+
 		it('does not return the element itself', () => {
 			const self = tag(document.createElement('div'));
 			document.body.appendChild(self);

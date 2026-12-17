@@ -296,18 +296,24 @@
 				<button
 					class="sg-error-filter"
 					class:sg-error-filter-active={filterType === 'all'}
-					onclick={() => (filterType = 'all')}>All ({errors.length})</button
+					onclick={() => (filterType = 'all')}
 				>
+					All ({errors.length})
+				</button>
 				<button
 					class="sg-error-filter"
 					class:sg-error-filter-active={filterType === 'error'}
-					onclick={() => (filterType = 'error')}>🔴 ({errorCount})</button
+					onclick={() => (filterType = 'error')}
 				>
+					🔴 ({errorCount})
+				</button>
 				<button
 					class="sg-error-filter"
 					class:sg-error-filter-active={filterType === 'warning'}
-					onclick={() => (filterType = 'warning')}>🟡 ({warningCount})</button
+					onclick={() => (filterType = 'warning')}
 				>
+					🟡 ({warningCount})
+				</button>
 			</div>
 		{/snippet}
 
@@ -380,8 +386,10 @@
 					const formatted = formatErrorsForAgent(filteredErrors, bufferMinutes);
 					registerToolOutput('ErrorContext', formatted);
 					copyFb.copy(formatted);
-				}}>Copy for Agent</DevToolButton
+				}}
 			>
+				Copy for Agent
+			</DevToolButton>
 			<DevToolButton block={false} onclick={clearErrors}>Clear All</DevToolButton>
 		{/snippet}
 	</DevToolPopup>

@@ -139,6 +139,31 @@ describe('svelte-grab/vite plugin shape', () => {
 		]);
 	});
 
+	it("puts Vite's html.cspNonce on the injected client script", () => {
+		const plugin = svelteGrab() as any;
+		plugin.configResolved({ root: ROOT, base: '/', html: { cspNonce: 'n0nce' } });
+		expect(plugin.transformIndexHtml()[0].attrs).toEqual({
+			type: 'module',
+			src: `/@id/__x00__${VIRTUAL_CLIENT_ID}`,
+			nonce: 'n0nce'
+		});
+	});
+
+	it('drops transformIndexHtml in SvelteKit apps only (Kit 3 warns about it)', async () => {
+		const run = async (plugins: unknown) => {
+			const plugin = svelteGrab() as any;
+			await plugin.config({ plugins });
+			return 'transformIndexHtml' in plugin;
+		};
+		const kit = Promise.resolve([
+			{ name: 'vite-plugin-svelte' },
+			{ name: 'vite-plugin-sveltekit-setup' }
+		]);
+		expect(await run([kit, false, [svelteGrab()]])).toBe(false);
+		expect(await run([[{ name: 'vite-plugin-svelte' }], null])).toBe(true);
+		expect(await run(undefined)).toBe(true);
+	});
+
 	it('prepends the client import to client modules that import svelte-grab', () => {
 		const plugin = svelteGrab() as any;
 		const code = `import { SvelteGrab } from "svelte-grab";\nexport default 1;`;

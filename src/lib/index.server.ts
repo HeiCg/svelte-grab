@@ -25,6 +25,7 @@ export function uninspectable(_name: string): void {}
 // Core utilities (already SSR-safe)
 export { PluginRegistry } from './core/plugin-registry.js';
 export { createGlobalAPI, destroyGlobalAPI } from './core/global-api.js';
+export { DEFAULT_GENERIC_COMPONENT_PATTERNS } from './utils/agent-format.js';
 
 // Types
 export type {

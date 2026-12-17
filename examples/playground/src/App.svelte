@@ -19,6 +19,8 @@
 	import LeakyFixture from './components/fixtures/LeakyFixture.svelte';
 	import CleanFixture from './components/fixtures/CleanFixture.svelte';
 	import LeakyRequests from './components/fixtures/LeakyRequests.svelte';
+	import FreezeTicker from './components/fixtures/FreezeTicker.svelte';
+	import ShadowHost from './components/fixtures/ShadowHost.svelte';
 
 	const items = ['Apples', 'Bananas', 'Cherries', 'Dates'];
 
@@ -33,6 +35,9 @@
 	// `?hotkeys=minimal` for e2e/annotations.spec.ts: only Alt+Click, Shift+Alt+Click,
 	// Alt+Drag, Escape and N. Without it the default ('full') stays.
 	const hotkeys = query.get('hotkeys') === 'minimal' ? 'minimal' : undefined;
+	// `?freezeUpdates=1` for e2e/freeze-updates.spec.ts: hold page timers during
+	// selection, with a ticking fixture (only rendered then, so other specs see no ticks).
+	const freezeUpdates = query.get('freezeUpdates') === '1';
 </script>
 
 <!--
@@ -41,7 +46,7 @@
 	detectDevMode() scans for. forceEnable is intentionally NOT set — we want the
 	genuine dev-mode detection path to run so e2e verifies it end-to-end.
 -->
-<SvelteDevKit {enableMcp} {mcpPort} {mcpToken} {hotkeys} />
+<SvelteDevKit {enableMcp} {mcpPort} {mcpToken} {hotkeys} {freezeUpdates} />
 
 <main class="pg-app" data-testid="app-root">
 	<header class="pg-header">
@@ -49,6 +54,7 @@
 		<p class="pg-subtitle" data-testid="subtitle">
 			Alt+Click any element to grab its component stack.
 		</p>
+		{#if freezeUpdates}<FreezeTicker />{/if}
 	</header>
 
 	<section class="pg-grid">
@@ -122,15 +128,22 @@
 
 		<Section title="Overflow" testid="fx-overflow-section"><OverflowFixture /></Section>
 		<Section title="Hot updates" testid="fx-hot-section"><HotFixture /></Section>
-		<Section title="Leaks" testid="fx-leak-section"
-			><LeakToggle id="leaky" label="Leaky"><LeakyFixture /></LeakToggle><LeakToggle
+		<Section title="Leaks" testid="fx-leak-section">
+			<LeakToggle id="leaky" label="Leaky"><LeakyFixture /></LeakToggle><LeakToggle
 				id="clean"
-				label="Clean"><CleanFixture /></LeakToggle
-			></Section
-		>
-		<Section title="Network leaks (fake credentials)" testid="fx-leaky-section"
-			><LeakyRequests /></Section
-		>
+				label="Clean"
+			>
+				<CleanFixture />
+			</LeakToggle>
+		</Section>
+		<Section title="Network leaks (fake credentials)" testid="fx-leaky-section">
+			<LeakyRequests />
+		</Section>
+		<Section title="Shadow DOM and iframe" testid="fx-deep-section">
+			<ShadowHost />
+			<iframe class="pg-frame" src="/frame.html" title="Same-origin frame" data-testid="fx-frame"
+			></iframe>
+		</Section>
 	</section>
 </main>
 
@@ -171,6 +184,13 @@
 	.pg-fixtures-title {
 		margin: 32px 0 12px;
 		font-size: 20px;
+	}
+	.pg-frame {
+		display: block;
+		width: 100%;
+		height: 120px;
+		margin-top: 10px;
+		border: 4px solid #d1d5db;
 	}
 	.pg-panel {
 		border: 1px solid #d1d5db;

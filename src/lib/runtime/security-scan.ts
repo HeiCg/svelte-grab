@@ -24,7 +24,7 @@
  *   network buffer when bodies were captured.
  * - env: client env exposed to the browser (Vite's client env, VITE_*
  *   values, via the svelte-grab/vite plugin's `__SVELTE_GRAB_VITE__.env`;
- *   SvelteKit `$env/dynamic/public` in `__sveltekit_*.env`) holding
+ *   SvelteKit public env in `__sveltekit_*.env`) holding
  *   secret-shaped values or sensitive names.
  * - headers: response headers of the page (same-origin HEAD): CSP (present,
  *   no unsafe-inline / unsafe-eval for scripts, frame-ancestors),
@@ -822,7 +822,7 @@ function checkEnv(
 	for (const { name, value } of sveltekitGlobals(win)) {
 		if (value.env && typeof value.env === 'object') {
 			sources.push({
-				origin: `window.${name}.env ($env/dynamic/public)`,
+				origin: `window.${name}.env (SvelteKit public env)`,
 				vars: value.env as Record<string, unknown>
 			});
 		}
@@ -852,8 +852,9 @@ function checkEnv(
 				title: `${shaped ? kindLabel(shaped.kind) : `Sensitive name (${keyKind})`} exposed to the browser as ${key}`,
 				evidence: `${origin}.${key} = ${shaped ? shaped.redacted : redact(value, keyKind ?? 'env')}`,
 				fix:
-					'PUBLIC_* / VITE_* variables are bundled into client code. Move secrets to private env ' +
-					'($env/static/private or $env/dynamic/private) and use them only in server code (*.server.ts, $lib/server).'
+					'PUBLIC_* / VITE_* variables, and those declared `public: true` in src/env (SvelteKit 3), reach the browser. ' +
+					'Move secrets to private env ($app/env/private in SvelteKit 3, $env/static/private in SvelteKit 2) ' +
+					'and use them only in server code (*.server.ts, src/lib/server).'
 			});
 		}
 	}
@@ -915,7 +916,7 @@ async function checkHeaders(
 			sev('medium'),
 			'No Content-Security-Policy',
 			`HEAD ${page.pathname} -> no content-security-policy header or meta`,
-			'Enable SvelteKit `kit.csp` (mode auto, script-src self + nonces/hashes) or send a CSP header from hooks.server.ts.'
+			'Enable the SvelteKit `csp` option (mode auto, script-src self + nonces/hashes) or send a CSP header from hooks.server.ts.'
 		);
 	} else {
 		const scriptSrc =
@@ -940,7 +941,7 @@ async function checkHeaders(
 				'medium',
 				"CSP allows 'unsafe-inline' scripts",
 				`script-src ${scriptSrc.trim()}`,
-				"Use nonces or hashes (SvelteKit kit.csp mode 'auto') instead of 'unsafe-inline'."
+				"Use nonces or hashes (SvelteKit csp mode 'auto') instead of 'unsafe-inline'."
 			);
 		}
 		if (!/frame-ancestors/i.test(csp) && !h('x-frame-options')) {

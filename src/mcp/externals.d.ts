@@ -21,6 +21,8 @@ declare module '@modelcontextprotocol/sdk/server/mcp.js' {
 			cb: (args: Record<string, unknown>, extra: unknown) => unknown
 		): unknown;
 		connect(transport: unknown): Promise<void>;
+		/** Closes the transport and aborts in-flight tool calls (`extra.signal`). */
+		close(): Promise<void>;
 	}
 }
 

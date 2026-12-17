@@ -34,6 +34,12 @@
 			"node": "./dist/index.server.js",
 			"default": "./dist/index.js"
 		},
+		"./primitives": {
+			"types": "./dist/primitives.d.ts",
+			"svelte": "./dist/primitives.js",
+			"node": "./dist/primitives.server.js",
+			"default": "./dist/primitives.js"
+		},
 		"./relay": {
 			"types": "./dist/relay/index.d.ts",
 			"default": "./dist/relay/index.js"

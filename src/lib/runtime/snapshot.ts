@@ -8,6 +8,7 @@
  * follows the nearest included ancestor.
  */
 import { shortenPath } from '../utils/shared.js';
+import { composedChildren } from '../utils/deep-dom.js';
 import { optionalInt, optionalString } from './args.js';
 import { computeName, computeRole, isGenericRole, isWorthShowing } from './aria.js';
 import {
@@ -125,7 +126,8 @@ export function uiSnapshot(
 			else omitted++;
 			childDepth = depth + 1;
 		}
-		for (const child of Array.from(el.children)) visit(child, childDepth, false);
+		// Open shadow roots and same-origin iframes are part of the outline.
+		for (const child of composedChildren(el)) visit(child, childDepth, false);
 	};
 
 	if (root === document.body) {

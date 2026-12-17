@@ -1,0 +1,17 @@
+{
+	"name": "svelte-grab-playground-kit",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"description": "Minimal SvelteKit 3 app used by e2e/sveltekit.spec.ts.",
+	"scripts": {
+		"dev": "vite dev"
+	},
+	"devDependencies": {
+		"@sveltejs/kit": "^3.5.3",
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"svelte": "^5.61.1",
+		"typescript": "^6.0.3",
+		"vite": "^8.4.4"
+	}
+}

@@ -42,9 +42,26 @@
 	import { AgentClient } from './core/agent-client.js';
 	import { freezeGlobalAnimations } from './utils/freeze-animations.js';
 	import { freezePseudoStates as freezePseudoStatesFn } from './utils/freeze-pseudo-states.js';
+	// Our own timers shadow the globals so a `freezeUpdates` freeze never holds them back.
+	import {
+		freezePageUpdates,
+		installUpdateInterceptors,
+		internalSetTimeout as setTimeout,
+		internalClearTimeout as clearTimeout,
+		internalRequestAnimationFrame as requestAnimationFrame,
+		internalCancelAnimationFrame as cancelAnimationFrame
+	} from './utils/freeze-updates.js';
 	import { loadHistory, addHistoryEntry } from './utils/history-storage.js';
 	import { createElementSelector } from './utils/element-selector.js';
 	import { getElementsInDragRect } from './utils/drag-selection.js';
+	import {
+		deepElementsFromPoint,
+		eventPoint,
+		getEventTarget,
+		listenInFrames,
+		viewportRect,
+		type RectLike
+	} from './utils/deep-dom.js';
 	import { hideFromThirdParties } from './utils/hide-from-third-parties.js';
 	import {
 		startAgentRuntime,
@@ -67,6 +84,7 @@
 		hasReservedModifier,
 		type GrabHotkey
 	} from './utils/hotkeys.js';
+	import { setCspNonce } from './utils/csp-nonce.js';
 	import {
 		getComponentStack as getComponentStackPure,
 		findMetaElement,
@@ -128,6 +146,7 @@
 		enableAgentRuntime = true,
 		freezeAnimations: freezeAnimationsProp = true,
 		freezePseudoStates: freezePseudoStatesProp = true,
+		freezeUpdates: freezeUpdatesProp = false,
 		enableHistoryPersistence = true,
 		enablePromptMode = true,
 		screenshotSkipFonts = true,
@@ -136,8 +155,13 @@
 		hotkeys = 'full',
 		reservedModifiers = [],
 		reservedContextMenuModifiers = [],
-		yieldDoubleClick = false
+		yieldDoubleClick = false,
+		genericComponentPatterns,
+		nonce
 	}: SvelteGrabProps = $props();
+
+	// Injected <style> elements carry the CSP nonce (prop, else the page's).
+	onMount(() => setCspNonce(nonce));
 
 	/** Whether a shortcut is active under the `hotkeys` set ('full' keeps all). */
 	function hotkeyOn(hotkey: GrabHotkey): boolean {
@@ -265,6 +289,11 @@
 	// ============================================================
 	let unfreezeAnimations: (() => void) | null = null;
 	let unfreezePseudoStates: (() => void) | null = null;
+	let unfreezeUpdates: (() => void) | null = null;
+	// Wrap the timer globals now, before child components mount, so intervals they
+	// start are held back by a later freeze too (pass-through until then). Read once, on purpose.
+	// svelte-ignore state_referenced_locally
+	const releaseUpdateInterceptors = freezeUpdatesProp ? installUpdateInterceptors() : null;
 
 	// ============================================================
 	// Prompt mode state
@@ -405,7 +434,8 @@
 		includeHtml,
 		getHTMLPreview,
 		extractComponentName,
-		shortenPath
+		shortenPath,
+		genericComponentPatterns
 	});
 
 	function formatForAgent(entries: StackEntry[], element?: HTMLElement | null): string {
@@ -568,6 +598,9 @@
 		if (freezePseudoStatesProp && !unfreezePseudoStates) {
 			unfreezePseudoStates = freezePseudoStatesFn();
 		}
+		if (freezeUpdatesProp && !unfreezeUpdates) {
+			unfreezeUpdates = freezePageUpdates();
+		}
 	}
 
 	/** Deactivate freeze effects when exiting selection mode */
@@ -579,6 +612,10 @@
 		if (unfreezePseudoStates) {
 			unfreezePseudoStates();
 			unfreezePseudoStates = null;
+		}
+		if (unfreezeUpdates) {
+			unfreezeUpdates();
+			unfreezeUpdates = null;
 		}
 	}
 
@@ -740,9 +777,9 @@
 	}
 
 	/** Viewport box of an annotated element; `tick` makes it re-read on scroll/resize. */
-	function badgeRect(el: Element, tick: number): DOMRect {
+	function badgeRect(el: Element, tick: number): RectLike {
 		void tick;
-		return el.getBoundingClientRect();
+		return viewportRect(el);
 	}
 
 	let layoutRafId: number | null = null;
@@ -787,7 +824,9 @@
 		// the `dblclick` it is the target of could bubble to the tracer.
 		if (yieldDoubleClick && event.detail >= 2) return;
 
-		const target = event.target as HTMLElement;
+		// composedPath: inside an open shadow root `event.target` is the host.
+		const target = getEventTarget(event) as HTMLElement | null;
+		if (!target) return;
 
 		// Find the actual element with Svelte metadata
 		const elementWithMeta = findMetaElement(target);
@@ -1003,7 +1042,7 @@
 			!promptMode &&
 			!event.repeat &&
 			isAnnotationKey(event) &&
-			!isEditableTarget(event.target)
+			!isEditableTarget(getEventTarget(event))
 		) {
 			const targets = currentAnnotationTargets();
 			if (targets.length > 0) {
@@ -1046,7 +1085,7 @@
 					};
 				}
 				nextEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-				const rect = nextEl.getBoundingClientRect();
+				const rect = viewportRect(nextEl);
 				hoverPosition = { x: rect.right + 10, y: rect.top };
 			}
 		}
@@ -1101,6 +1140,9 @@
 	// Mousemove throttling (perf): coalesce to one update per frame
 	// ============================================================
 	let pendingMouseEvent: MouseEvent | null = null;
+	// Resolved while the event is dispatched: composedPath() is empty afterwards.
+	let pendingMouseTarget: Element | null = null;
+	let pendingMousePoint = { x: 0, y: 0 };
 	let mouseMoveRafId: number | null = null;
 
 	/**
@@ -1112,28 +1154,35 @@
 	 */
 	function handleMouseMove(event: MouseEvent) {
 		pendingMouseEvent = event;
+		pendingMouseTarget = getEventTarget(event);
+		pendingMousePoint = eventPoint(event);
 		if (mouseMoveRafId !== null) return;
 		mouseMoveRafId = requestAnimationFrame(() => {
 			mouseMoveRafId = null;
 			const ev = pendingMouseEvent;
 			pendingMouseEvent = null;
-			if (ev) processMouseMove(ev);
+			if (ev) processMouseMove(pendingMouseTarget, pendingMousePoint);
+			pendingMouseTarget = null;
 		});
 	}
 
-	function processMouseMove(event: MouseEvent) {
+	/**
+	 * `target`: the element under the pointer (inside shadow roots / iframes);
+	 * `point`: the pointer in the top viewport (iframe events are translated).
+	 */
+	function processMouseMove(target: Element | null, point: { x: number; y: number }) {
 		// Toolbar dragging
 		if (toolbarDragging) {
 			toolbarPos = {
-				x: event.clientX - toolbarDragOffset.x,
-				y: event.clientY - toolbarDragOffset.y
+				x: point.x - toolbarDragOffset.x,
+				y: point.y - toolbarDragOffset.y
 			};
 			return;
 		}
 
 		// Drag selection
 		if (isDragging && enableDragSelect) {
-			dragCurrent = { x: event.clientX, y: event.clientY };
+			dragCurrent = { x: point.x, y: point.y };
 
 			// Find elements intersecting the selection box
 			const box = {
@@ -1144,7 +1193,7 @@
 			};
 
 			// Only update hover highlight for drag, actual selection happens on mouseup
-			const elementsInBox = document.elementsFromPoint(
+			const elementsInBox = deepElementsFromPoint(
 				(box.left + box.right) / 2,
 				(box.top + box.bottom) / 2
 			);
@@ -1165,8 +1214,6 @@
 		// element can't change out from under the typed instruction.
 		if (promptMode) return;
 
-		const target = event.target as HTMLElement;
-
 		// Find the closest element with Svelte meta.loc
 		const current = findMetaElement(target);
 		const loc = getSvelteLoc(current);
@@ -1179,7 +1226,7 @@
 				};
 				pluginRegistry.executeHook('onElementHover', current);
 			}
-			hoverPosition = { x: event.clientX, y: event.clientY };
+			hoverPosition = { x: point.x, y: point.y };
 			return;
 		}
 
@@ -1248,7 +1295,7 @@
 		const allActions = [...pluginActions, ...defaultActions];
 		contextMenuActions = allActions.filter((a) => !a.isVisible || a.isVisible(ctx));
 
-		contextMenuPos = { x: event.clientX, y: event.clientY };
+		contextMenuPos = eventPoint(event);
 		contextMenuVisible = true;
 	}
 
@@ -1267,13 +1314,15 @@
 	 */
 	function handleMouseDown(event: MouseEvent) {
 		// Toolbar drag start
-		const target = event.target as HTMLElement;
+		const target = getEventTarget(event);
+		if (!target) return;
+		const point = eventPoint(event);
 		if (target.closest('.sg-toolbar') && event.button === 0) {
 			const toolbar = target.closest('.sg-toolbar') as HTMLElement;
 			toolbarDragging = true;
 			toolbarDragOffset = {
-				x: event.clientX - toolbar.getBoundingClientRect().left,
-				y: event.clientY - toolbar.getBoundingClientRect().top
+				x: point.x - toolbar.getBoundingClientRect().left,
+				y: point.y - toolbar.getBoundingClientRect().top
 			};
 			event.preventDefault();
 			return;
@@ -1287,11 +1336,11 @@
 		if (isReservedClick(event)) return;
 
 		// Don't start drag on our own UI elements
-		if ((event.target as HTMLElement).closest('[class*="svelte-grab-"], [class*="sg-"]')) return;
+		if (target.closest('[class*="svelte-grab-"], [class*="sg-"]')) return;
 
 		isDragging = true;
-		dragStart = { x: event.clientX, y: event.clientY };
-		dragCurrent = { x: event.clientX, y: event.clientY };
+		dragStart = { x: point.x, y: point.y };
+		dragCurrent = { x: point.x, y: point.y };
 	}
 
 	/**
@@ -1597,12 +1646,26 @@
 			document.addEventListener('mouseup', handleMouseUp, true);
 			window.addEventListener('scroll', bumpLayout, true);
 			window.addEventListener('resize', bumpLayout);
+			// Same listeners on same-origin iframe documents (clicks inside an
+			// iframe never reach this document). Skips frames with their own
+			// svelte-grab; picks up iframes added or navigated later.
+			const stopFrameListeners = listenInFrames(document, [
+				{ type: 'click', listener: handleClick as (e: Event) => void, capture: true },
+				{ type: 'keydown', listener: handleKeydown as (e: Event) => void },
+				{ type: 'keyup', listener: handleKeyup as (e: Event) => void },
+				{ type: 'mousemove', listener: handleMouseMove as (e: Event) => void },
+				{ type: 'contextmenu', listener: handleContextMenu as (e: Event) => void, capture: true },
+				{ type: 'mousedown', listener: handleMouseDown as (e: Event) => void, capture: true },
+				{ type: 'mouseup', listener: handleMouseUp, capture: true },
+				{ type: 'scroll', listener: bumpLayout, capture: true }
+			]);
 
 			// Pending annotations survive a remount (the store is per page load).
 			const unsubscribeAnnotations = annotationStore.subscribe(syncAnnotations);
 			syncAnnotations();
 
 			cleanup = () => {
+				stopFrameListeners();
 				unsubscribeAnnotations();
 				window.removeEventListener('scroll', bumpLayout, true);
 				window.removeEventListener('resize', bumpLayout);
@@ -1644,6 +1707,8 @@
 		agentRuntime?.stop();
 		agentRuntime = null;
 		releaseEarlyNetworkCapture();
+		unfreezeUpdates?.();
+		releaseUpdateInterceptors?.();
 		pluginRegistry.clear();
 		destroyGlobalAPI();
 	});
@@ -1670,7 +1735,7 @@
 
 {#if isDev && enableMultiSelect && selectedElements.length > 0}
 	{#each selectedElements as selectedEl, idx (idx)}
-		{@const rect = selectedEl.getBoundingClientRect()}
+		{@const rect = viewportRect(selectedEl)}
 		<div
 			class="svelte-grab-highlight svelte-grab-highlight-selected"
 			style="
@@ -1786,17 +1851,18 @@
 		<div class="sg-ann-header">
 			<span class="sg-ann-title">Annotations ({annotationViews.length})</span>
 			{#if annotationsSent}
-				<span class="sg-ann-sent" aria-live="polite"
-					>{enableMcp ? 'Sent and copied' : 'Copied'}</span
-				>
+				<span class="sg-ann-sent" aria-live="polite">
+					{enableMcp ? 'Sent and copied' : 'Copied'}
+				</span>
 			{/if}
 			<button
 				class="sg-ann-icon-btn"
 				onclick={() => (annotationTrayCollapsed = !annotationTrayCollapsed)}
 				aria-expanded={!annotationTrayCollapsed}
 				aria-label={annotationTrayCollapsed ? 'Expand annotations' : 'Collapse annotations'}
-				>{annotationTrayCollapsed ? '▴' : '▾'}</button
 			>
+				{annotationTrayCollapsed ? '▴' : '▾'}
+			</button>
 		</div>
 		{#if !annotationTrayCollapsed}
 			<ol class="sg-ann-list">
@@ -1810,8 +1876,10 @@
 								class="sg-ann-icon-btn"
 								onclick={() => annotationStore.remove(id)}
 								aria-label="Delete annotation #{id}"
-								title="Delete annotation #{id}">&times;</button
+								title="Delete annotation #{id}"
 							>
+								&times;
+							</button>
 						</div>
 						<textarea
 							class="sg-ann-comment"
@@ -1840,19 +1908,23 @@
 				onclick={sendAllAnnotations}
 				title={enableMcp
 					? 'Copy all annotations and send them to the MCP server'
-					: 'Copy all annotations for your agent'}>Send all</DevToolButton
+					: 'Copy all annotations for your agent'}
 			>
+				Send all
+			</DevToolButton>
 			<DevToolButton
 				block={false}
 				onclick={() => annotationStore.clear()}
-				title="Delete every annotation">Clear all</DevToolButton
+				title="Delete every annotation"
 			>
+				Clear all
+			</DevToolButton>
 		</div>
 	</div>
 {/if}
 
 {#if isDev && selectionMode && hoveredElement && !visible}
-	{@const rect = hoveredElement.getBoundingClientRect()}
+	{@const rect = viewportRect(hoveredElement)}
 	<div
 		class="svelte-grab-highlight"
 		class:svelte-grab-highlight-copied={hoverCopied}
@@ -2127,9 +2199,9 @@
 				"></textarea>
 			<div style="display: flex; gap: 6px; margin-top: 6px;">
 				{#if annotating}
-					<button class="sg-ann-primary-btn" onclick={() => saveAnnotation(annotationTargets)}
-						>Add annotation #{annotationNextId}</button
-					>
+					<button class="sg-ann-primary-btn" onclick={() => saveAnnotation(annotationTargets)}>
+						Add annotation #{annotationNextId}
+					</button>
 					<button class="sg-ann-secondary-btn" onclick={() => closePromptOverlay()}>Cancel</button>
 				{:else if enableMcp && mcpAgentListening}
 					<button
@@ -2143,8 +2215,10 @@
 							font-size: 11px;
 							cursor: pointer;
 							font-weight: 500;
-						">Send to Claude Code</button
+						"
 					>
+						Send to Claude Code
+					</button>
 				{:else if enableMcp}
 					<button
 						onclick={() => confirmPrompt()}
@@ -2159,8 +2233,9 @@
 							opacity: 0.7;
 						"
 						title="Context will be queued — start Claude Code with watch_for_grab to receive it"
-						>Send (queued)</button
 					>
+						Send (queued)
+					</button>
 				{:else}
 					<button
 						onclick={() => confirmPrompt()}
@@ -2172,8 +2247,10 @@
 							padding: 4px 12px;
 							font-size: 11px;
 							cursor: pointer;
-						">Copy with Context</button
+						"
 					>
+						Copy with Context
+					</button>
 				{/if}
 				{#if enableAgentRelay}
 					<button
@@ -2201,16 +2278,19 @@
 							padding: 4px 12px;
 							font-size: 11px;
 							cursor: pointer;
-						">Send via Relay</button
+						"
 					>
+						Send via Relay
+					</button>
 				{/if}
 				{#if !annotating && enableAnnotations && annotationViews.length < MAX_ANNOTATIONS}
 					<button
 						class="sg-ann-secondary-btn"
 						onclick={() => saveAnnotation(currentAnnotationTargets(true))}
 						title="Keep this as annotation #{annotationNextId} and send several together later"
-						>Add annotation</button
 					>
+						Add annotation
+					</button>
 				{/if}
 			</div>
 		</div>
@@ -2269,9 +2349,9 @@
 					{#each agentHistory as entry (entry.timestamp)}
 						<div class="sg-agent-history-entry">
 							<div class="sg-agent-history-entry-header">
-								<span class="sg-agent-history-entry-time"
-									>{new Date(entry.timestamp).toLocaleTimeString()}</span
-								>
+								<span class="sg-agent-history-entry-time">
+									{new Date(entry.timestamp).toLocaleTimeString()}
+								</span>
 								{#if entry.result}
 									<span class="sg-agent-history-entry-status sg-agent-history-done">done</span>
 								{:else if entry.error}
@@ -2296,8 +2376,10 @@
 									agentStatusVisible = true;
 									lastAgentStatus = 'pending';
 									showAgentPrompt = false;
-								}}>Resume</button
+								}}
 							>
+								Resume
+							</button>
 						</div>
 					{/each}
 				</div>
@@ -2309,9 +2391,9 @@
 					onkeydown={handleAgentKeydown}></textarea>
 			{/if}
 			<div class="sg-agent-footer">
-				<span class="sg-agent-hint"
-					>{showAgentHistory ? 'Click Resume on an entry' : 'Cmd+Enter to send'}</span
-				>
+				<span class="sg-agent-hint">
+					{showAgentHistory ? 'Click Resume on an entry' : 'Cmd+Enter to send'}
+				</span>
 				{#if !showAgentHistory}
 					{#if agentHistory.length > 0}
 						<button
@@ -2325,8 +2407,10 @@
 									showAgentPrompt = false;
 									agentPromptText = '';
 								}
-							}}>Resume</button
+							}}
 						>
+							Resume
+						</button>
 					{/if}
 					<button class="sg-agent-send" onclick={submitAgentRequest}>Send</button>
 				{/if}
@@ -2356,15 +2440,19 @@
 						agentClient?.undo();
 						agentStatus = 'Undoing...';
 						lastAgentStatus = 'pending';
-					}}>Undo</button
+					}}
 				>
+					Undo
+				</button>
 				<button
 					class="sg-agent-status-btn"
 					onclick={() => {
 						showAgentPrompt = true;
 						agentStatusVisible = false;
-					}}>Resume</button
+					}}
 				>
+					Resume
+				</button>
 			{/if}
 			{#if lastAgentStatus === 'error'}
 				<button
@@ -2373,16 +2461,20 @@
 						agentClient?.retry();
 						agentStatus = 'Retrying...';
 						lastAgentStatus = 'pending';
-					}}>Retry</button
+					}}
 				>
+					Retry
+				</button>
 			{/if}
 			<button
 				class="sg-agent-status-btn sg-agent-status-btn-dim"
 				onclick={() => {
 					agentStatusVisible = false;
 					lastAgentStatus = 'idle';
-				}}>Dismiss</button
+				}}
 			>
+				Dismiss
+			</button>
 		</div>
 	</div>
 {/if}
@@ -2438,9 +2530,9 @@
 						<span class="svelte-grab-history-count">{history.length}</span>
 					</button>
 				{/if}
-				<button class="svelte-grab-close" onclick={() => (visible = false)} aria-label="Close"
-					>&times;</button
-				>
+				<button class="svelte-grab-close" onclick={() => (visible = false)} aria-label="Close">
+					&times;
+				</button>
 			</div>
 
 			<div class="svelte-grab-content">
@@ -2508,11 +2600,12 @@
 			{/if}
 
 			<div class="svelte-grab-footer">
-				<DevToolButton onclick={() => copyToClipboard(formatForAgent(stack, grabbedElement))}
-					>Copy for Agent</DevToolButton
-				>
-				<DevToolButton onclick={() => copyToClipboard(formatPaths(stack))}>Copy Paths</DevToolButton
-				>
+				<DevToolButton onclick={() => copyToClipboard(formatForAgent(stack, grabbedElement))}>
+					Copy for Agent
+				</DevToolButton>
+				<DevToolButton onclick={() => copyToClipboard(formatPaths(stack))}>
+					Copy Paths
+				</DevToolButton>
 				{#if enableScreenshot && grabbedElement}
 					<button
 						class="svelte-grab-btn"
@@ -2624,56 +2717,58 @@
 		>
 			<div class="sg-help-header">
 				<span class="sg-help-title">SvelteGrab Shortcuts</span>
-				<button class="sg-help-close" onclick={() => (showHelpOverlay = false)} aria-label="Close"
-					>&times;</button
-				>
+				<button class="sg-help-close" onclick={() => (showHelpOverlay = false)} aria-label="Close">
+					&times;
+				</button>
 			</div>
 			<div class="sg-help-content">
 				<table class="sg-help-table">
-					<thead
-						><tr><th class="sg-help-th">Shortcut</th><th class="sg-help-th">Action</th></tr></thead
-					>
+					<thead>
+						<tr><th class="sg-help-th">Shortcut</th><th class="sg-help-th">Action</th></tr>
+					</thead>
 					<tbody>
-						<tr
-							><td class="sg-help-keys"
-								><kbd>{modifier.charAt(0).toUpperCase() + modifier.slice(1)}+Click</kbd></td
-							><td class="sg-help-desc">Grab component stack</td></tr
-						>
-						<tr
-							><td class="sg-help-keys"><kbd>Cmd/Ctrl+C</kbd></td><td class="sg-help-desc"
-								>Copy hovered element (selection mode)</td
-							></tr
-						>
-						<tr
-							><td class="sg-help-keys"><kbd>Arrow keys</kbd></td><td class="sg-help-desc"
-								>Navigate component tree (selection mode)</td
-							></tr
-						>
-						<tr
-							><td class="sg-help-keys"><kbd>O</kbd></td><td class="sg-help-desc"
-								>Open in editor (popup visible)</td
-							></tr
-						>
-						<tr
-							><td class="sg-help-keys"><kbd>S</kbd></td><td class="sg-help-desc"
-								>Screenshot element (popup visible)</td
-							></tr
-						>
-						{#if enableAgentRelay}<tr
-								><td class="sg-help-keys"><kbd>Tab</kbd></td><td class="sg-help-desc"
-									>Open agent prompt (selection mode)</td
-								></tr
-							>{/if}
-						{#if enableAnnotations}<tr
-								><td class="sg-help-keys"><kbd>{ANNOTATION_KEY_LABEL}</kbd></td><td
-									class="sg-help-desc">Annotate hovered element or selection (selection mode)</td
-								></tr
-							>{/if}
-						<tr
-							><td class="sg-help-keys"><kbd>Escape</kbd></td><td class="sg-help-desc"
-								>Close popup / exit selection mode</td
-							></tr
-						>
+						<tr>
+							<td class="sg-help-keys">
+								<kbd>{modifier.charAt(0).toUpperCase() + modifier.slice(1)}+Click</kbd>
+							</td><td class="sg-help-desc">Grab component stack</td>
+						</tr>
+						<tr>
+							<td class="sg-help-keys"><kbd>Cmd/Ctrl+C</kbd></td><td class="sg-help-desc">
+								Copy hovered element (selection mode)
+							</td>
+						</tr>
+						<tr>
+							<td class="sg-help-keys"><kbd>Arrow keys</kbd></td><td class="sg-help-desc">
+								Navigate component tree (selection mode)
+							</td>
+						</tr>
+						<tr>
+							<td class="sg-help-keys"><kbd>O</kbd></td><td class="sg-help-desc">
+								Open in editor (popup visible)
+							</td>
+						</tr>
+						<tr>
+							<td class="sg-help-keys"><kbd>S</kbd></td><td class="sg-help-desc">
+								Screenshot element (popup visible)
+							</td>
+						</tr>
+						{#if enableAgentRelay}<tr>
+								<td class="sg-help-keys"><kbd>Tab</kbd></td><td class="sg-help-desc">
+									Open agent prompt (selection mode)
+								</td>
+							</tr>{/if}
+						{#if enableAnnotations}<tr>
+								<td class="sg-help-keys"><kbd>{ANNOTATION_KEY_LABEL}</kbd></td><td
+									class="sg-help-desc"
+								>
+									Annotate hovered element or selection (selection mode)
+								</td>
+							</tr>{/if}
+						<tr>
+							<td class="sg-help-keys"><kbd>Escape</kbd></td><td class="sg-help-desc">
+								Close popup / exit selection mode
+							</td>
+						</tr>
 					</tbody>
 				</table>
 			</div>

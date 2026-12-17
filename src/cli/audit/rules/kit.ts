@@ -9,8 +9,11 @@
  * - `kit/remote-no-auth`: remote `command(...)` / `form(...)` (from
  *   `$app/server`) without an obvious auth check.
  * - `kit/csrf-trusted-origins-wildcard`: `csrf.trustedOrigins` contains `'*'`.
+ * - `kit/csrf-check-disabled`: `csrf.checkOrigin: false` (Kit 2; Kit 3
+ *   removed the option).
  * - `kit/csp-missing`: Kit `csp` config absent and no hook / server file sets
- *   a Content-Security-Policy header.
+ *   a Content-Security-Policy header. The config is `kit` in svelte.config
+ *   (Kit 2) or the `sveltekit({...})` options in vite.config (Kit 3).
  *
  * "Obvious auth check": `locals.user|session|auth...`, destructured
  * `locals: { user }`, `getRequestEvent().locals`, `redirect(30x`,
@@ -228,25 +231,56 @@ function trustedOriginsRule(code: string, sink: FindingSink): void {
 	}
 }
 
+function checkOriginRule(code: string, sink: FindingSink): void {
+	for (const m of code.matchAll(/\bcheckOrigin\s*:\s*false\b/g)) {
+		const at = m.index ?? 0;
+		sink.add(
+			'kit/csrf-check-disabled',
+			at,
+			'high',
+			'confirmed',
+			'csrf.checkOrigin: false turns off the CSRF origin check',
+			lineAt(code, at),
+			"Remove it (SvelteKit 3 dropped the option) and list the exact external origins that may POST forms in `csrf.trustedOrigins`, e.g. ['https://checkout.example.com']."
+		);
+	}
+}
+
+/** Where a config file sets Kit options: `kit:` in svelte.config, `sveltekit(` in vite.config. */
+function kitConfigOffset(file: SourceFile, code: string, ctx: RuleContext): number | null {
+	if (SVELTE_CONFIG.test(file.rel)) return /\bkit\s*:/.exec(code)?.index ?? null;
+	const call = /\bsveltekit\s*\(/.exec(code);
+	if (!call) return null;
+	// Kit 2: the options live in the svelte.config next to it, which is checked on its own.
+	const dir = dirOf(file.rel);
+	for (const rel of ctx.files.keys()) {
+		if (dirOf(rel) === dir && SVELTE_CONFIG.test(rel)) return null;
+	}
+	return call.index;
+}
+
+function dirOf(rel: string): string {
+	return rel.slice(0, rel.lastIndexOf('/') + 1);
+}
+
 function cspRule(file: SourceFile, code: string, ctx: RuleContext, sink: FindingSink): void {
-	if (!/\bkit\s*:/.test(code)) return;
+	const at = kitConfigOffset(file, code, ctx);
+	if (at === null) return;
 	if (/\bcsp\s*:/.test(code)) return;
-	const dir = file.rel.includes('/') ? file.rel.slice(0, file.rel.lastIndexOf('/') + 1) : '';
+	const dir = dirOf(file.rel);
 	for (const [rel, other] of ctx.files) {
 		if (!rel.startsWith(dir) || !/\.server\.[cm]?[jt]s$|(?:^|\/)\+server\.[cm]?[jt]s$/.test(rel))
 			continue;
 		if (/content-security-policy/i.test(other.text)) return;
 	}
-	const kit = /\bkit\s*:/.exec(code);
-	const at = kit ? kit.index : 0;
 	sink.add(
 		'kit/csp-missing',
 		at,
 		'low',
 		'confirmed',
-		'No Content-Security-Policy: kit.csp is not configured and no hook sets the header',
+		'No Content-Security-Policy: the SvelteKit csp option is not configured and no hook sets the header',
 		lineAt(code, at),
-		"Add `kit: { csp: { mode: 'auto', directives: { 'script-src': ['self'] } } }` to svelte.config (Kit adds nonces/hashes for its own scripts), or set the header in hooks.server / at the CDN."
+		"Add `csp: { mode: 'auto', directives: { 'script-src': ['self'] } }` to the sveltekit() options in vite.config (Kit 3) or under `kit` in svelte.config (Kit 2); Kit adds nonces/hashes for its own scripts. Or set the header in hooks.server / at the CDN."
 	);
 }
 
@@ -265,7 +299,10 @@ export function kitRules(file: SourceFile, ctx: RuleContext): FindingSink {
 	if (loadFile) loadRule(code, sink);
 	if (isPageServerFile(rel)) actionsRule(code, sink);
 	if (remote) remoteRule(code, sink);
-	if (svelteConfig || viteConfig) trustedOriginsRule(code, sink);
-	if (svelteConfig) cspRule(file, code, ctx, sink);
+	if (svelteConfig || viteConfig) {
+		trustedOriginsRule(code, sink);
+		checkOriginRule(code, sink);
+		cspRule(file, code, ctx, sink);
+	}
 	return sink;
 }

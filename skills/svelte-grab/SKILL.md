@@ -53,6 +53,9 @@ locator for other tools:
 - Tools that click by their own snapshot ids (chrome-devtools `click { uid }`, Playwright
   MCP `browser_click { ref }`): match the role + accessible name svelte-grab gave
   (`button "Save"`) in their snapshot.
+- Inside an open shadow root: Playwright CSS pierces it, the same locator works. Inside a
+  same-origin iframe, `ui_find` adds `frame=<selector>`:
+  `page.frameLocator('<selector>').locator('[data-sg-ref="e12"]')`.
 
 Use real input (those tools) for trusted clicks, typing, screenshots, viewports.
 `ui_profile` / `ui_leak_check` actions are in-page and `isTrusted=false`.
@@ -63,7 +66,8 @@ Use real input (those tools) for trusted clicks, typing, screenshots, viewports.
   in the page and typing comments. Each annotation = one change; `refs` go straight to
   `ui_inspect`. Pass `clear: true` once you have taken them.
 - `watch_for_grab`: blocks until the human Alt+Clicks an element and sends a prompt.
-  Use only when the human asks you to listen.
+  Use only when the human asks you to listen. Grabs made while you work are queued:
+  call it again after each one (oldest first) until the human says stop.
 
 ## Which tool when
 

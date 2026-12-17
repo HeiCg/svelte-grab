@@ -46,6 +46,7 @@
 		resolveReservedContextMenuModifiers,
 		shouldYieldDoubleClick
 	} from './utils/hotkeys.js';
+	import { setCspNonce } from './utils/csp-nonce.js';
 
 	let {
 		modifier = 'alt',
@@ -71,6 +72,7 @@
 		enableAgentRuntime = true,
 		freezeAnimations = true,
 		freezePseudoStates = true,
+		freezeUpdates = false,
 		enableHistoryPersistence = true,
 		enablePromptMode = true,
 		enableAnnotations = true,
@@ -97,8 +99,13 @@
 		bufferMinutes = 5,
 		filterNodeModules = true,
 		showCategories = ['all'] as ('box-model' | 'visual' | 'typography' | 'layout' | 'all')[],
-		includeSubtree = true
+		includeSubtree = true,
+		genericComponentPatterns,
+		nonce
 	}: SvelteDevKitProps = $props();
+
+	// Injected <style> elements carry the CSP nonce, also with SvelteGrab disabled.
+	onMount(() => setCspNonce(nonce));
 
 	let colors = $derived(resolveTheme(theme, lightTheme));
 
@@ -288,6 +295,7 @@
 		{maxHistorySize}
 		{freezeAnimations}
 		{freezePseudoStates}
+		{freezeUpdates}
 		{enableHistoryPersistence}
 		{enablePromptMode}
 		{enableAnnotations}
@@ -295,6 +303,8 @@
 		{reservedModifiers}
 		{reservedContextMenuModifiers}
 		{yieldDoubleClick}
+		{genericComponentPatterns}
+		{nonce}
 		bind:this={grab}
 	/>
 {/if}

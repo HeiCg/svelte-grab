@@ -58,6 +58,17 @@ export function checkSvelteVersion(range: string): 'ok' | 'warn' | 'error' {
 	return patch >= minPatch ? 'ok' : 'warn';
 }
 
+/** Version of `pkg` in the project's node_modules, or null (not installed, hoisted elsewhere). */
+function installedVersion(cwd: string, pkg: string): string | null {
+	try {
+		const file = join(cwd, 'node_modules', pkg, 'package.json');
+		const { version } = JSON.parse(readFileSync(file, 'utf-8')) as { version?: unknown };
+		return typeof version === 'string' ? version : null;
+	} catch {
+		return null;
+	}
+}
+
 export interface InitOptions {
 	/** Print what would change without writing. */
 	dryRun?: boolean;
@@ -347,7 +358,10 @@ export function init(cwd: string = process.cwd(), options: InitOptions = {}): In
 	}
 
 	// 3. Layout / App.svelte
-	const layoutOptions = { enableMcp: result.enableMcp };
+	const layoutOptions = {
+		enableMcp: result.enableMcp,
+		kitVersion: installedVersion(cwd, '@sveltejs/kit') ?? deps['@sveltejs/kit']
+	};
 	if (isSvelteKit) {
 		const rel = 'src/routes/+layout.svelte';
 		const path = join(cwd, rel);
@@ -450,7 +464,7 @@ export function init(cwd: string = process.cwd(), options: InitOptions = {}): In
 			'  Set up for Claude Code and Codex; --agents claude (or --no-codex) or --agents codex for one.'
 		);
 	}
-	// Detection hint only: other agents are configured by hand (README "Agent setup").
+	// Detection hint only: other agents are configured by hand (docs/agents.md "Agent setup").
 	if (existsSync(join(cwd, '.cursor'))) {
 		console.log(
 			'  Cursor detected: add the svelte-grab server to .cursor/mcp.json by hand ' +

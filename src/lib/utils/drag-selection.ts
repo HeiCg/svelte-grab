@@ -4,7 +4,12 @@
  * When the user click-drags a selection rectangle, this module
  * identifies which DOM elements fall within that rectangle by
  * sampling a grid of points and testing element coverage.
+ *
+ * Hit testing and boxes go through `deep-dom.ts`, so elements inside open
+ * shadow roots and same-origin iframes are selectable too (their boxes are
+ * translated to the top viewport).
  */
+import { deepElementsFromPoint, viewportRect, type RectLike } from './deep-dom.js';
 
 // ============================================================
 // Types
@@ -61,7 +66,7 @@ export function getElementsInDragRect(
 
 	for (const [px, py] of points) {
 		try {
-			const elements = document.elementsFromPoint(px, py);
+			const elements = deepElementsFromPoint(px, py);
 			for (const el of elements) {
 				candidateSet.add(el);
 			}
@@ -163,9 +168,9 @@ function generateSamplePoints(rect: DragRect): Array<[number, number]> {
  * and the drag rect meets the coverage threshold.
  */
 function meetsConverageThreshold(el: Element, dragRect: DragRect): boolean {
-	let elRect: DOMRect;
+	let elRect: RectLike;
 	try {
-		elRect = el.getBoundingClientRect();
+		elRect = viewportRect(el);
 	} catch {
 		return false;
 	}

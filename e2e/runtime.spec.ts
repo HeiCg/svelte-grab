@@ -245,6 +245,27 @@ test.describe('agent runtime: ui_snapshot / ui_find / ui_inspect', () => {
 		expect(data.usage.count).toBeGreaterThanOrEqual(2);
 	});
 
+	test('ui_inspect reports the {#each} item position, also after a reorder', async ({
+		activated: page
+	}) => {
+		const stackOf = async (text: string) => {
+			const [row] = await find(page, { text, selector: '[data-testid="fx-each-list"] li' });
+			const out = await callTool(page, 'ui_inspect', { ref: row.ref, include: ['stack'] });
+			expect(out.ok, out.error).toBe(true);
+			return out.result!.text;
+		};
+
+		const count = await page.getByTestId('fx-each-list').locator('li').count();
+		expect(await stackOf('Beta')).toMatch(
+			new RegExp(
+				`\\{#each\\} item 2 of ${count} \\(src/components/fixtures/ControlFlow\\.svelte:\\d+\\)`
+			)
+		);
+
+		await page.getByTestId('fx-each-reverse').click();
+		expect(await stackOf('Beta')).toContain(`{#each} item ${count - 1} of ${count}`);
+	});
+
 	test('unknown tools and bad args come back as ok:false', async ({ activated: page }) => {
 		expect(await callTool(page, 'ui_nope', {})).toEqual({ ok: false, error: 'Unknown tool' });
 		const bad = await callTool(page, 'ui_snapshot', { scope: 'e999999' });

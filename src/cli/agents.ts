@@ -4,7 +4,7 @@
  *
  * Pure: no file system access (the sv add-on imports this module too).
  *
- * What each agent reads (see README "Agent setup"):
+ * What each agent reads (see docs/agents.md "Agent setup"):
  * - Claude Code: `.mcp.json`, skills in `.claude/skills/`, CLAUDE.md (and
  *   AGENTS.md only when there is no CLAUDE.md).
  * - Codex: `.codex/config.toml` (trusted projects), skills in `.agents/skills/`,

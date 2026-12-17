@@ -217,6 +217,8 @@ function followDeepLink(url: string): void {
 export interface OpenInEditorDeps {
 	fetch?: (url: string) => Promise<{ ok: boolean }>;
 	openUrl?: (url: string) => void;
+	/** Column for Vite's launch-editor (editor deep links carry only the line). Default 1. */
+	column?: number;
 }
 
 /**
@@ -239,7 +241,7 @@ export function openInEditor(
 		if (url) openUrl(url);
 	};
 
-	const viteUrl = buildViteOpenInEditorUrl(file, line, 1, root);
+	const viteUrl = buildViteOpenInEditorUrl(file, line, deps.column ?? 1, root);
 	const doFetch = deps.fetch ?? (typeof fetch === 'function' ? (u: string) => fetch(u) : undefined);
 	if (!viteUrl || !doFetch) {
 		fallback();

@@ -12,6 +12,12 @@ import {
 	walkDevStack
 } from '../utils/component-stack.js';
 import { SVELTE_GRAB_UI_ATTR } from '../utils/hide-from-third-parties.js';
+import {
+	composedChildren,
+	frameOffset,
+	viewportRect,
+	type DeepOptions
+} from '../utils/deep-dom.js';
 
 /** Elements that never render a box. */
 const NON_RENDERED_TAGS: ReadonlySet<string> = new Set([
@@ -50,7 +56,7 @@ export function isIgnoredElement(el: Element): boolean {
 	return el.namespaceURI === SVG_NS && el.localName !== 'svg';
 }
 
-/** Rounded viewport-relative box. */
+/** Rounded box relative to the top window's viewport (iframe boxes are translated). */
 export interface Box {
 	x: number;
 	y: number;
@@ -59,7 +65,7 @@ export interface Box {
 }
 
 export function getBox(el: Element): Box {
-	const r = el.getBoundingClientRect();
+	const r = viewportRect(el);
 	return {
 		x: Math.round(r.left),
 		y: Math.round(r.top),
@@ -94,12 +100,23 @@ export function isVisible(el: Element): boolean {
 	return r.width > 0 && r.height > 0;
 }
 
-/** Whether the box intersects the current viewport. */
+/**
+ * Whether the box intersects the current viewport. For an element inside a
+ * same-origin iframe: both the iframe's viewport and the top one.
+ */
 export function isInViewport(el: Element): boolean {
 	const view = el.ownerDocument.defaultView;
 	if (!view) return false;
 	const r = el.getBoundingClientRect();
-	return r.bottom > 0 && r.right > 0 && r.top < view.innerHeight && r.left < view.innerWidth;
+	const inOwn = r.bottom > 0 && r.right > 0 && r.top < view.innerHeight && r.left < view.innerWidth;
+	if (!inOwn || typeof window === 'undefined' || view === window) return inOwn;
+	const o = frameOffset(view);
+	if (o.x === 0 && o.y === 0) return inOwn;
+	const left = r.left + o.x;
+	const top = r.top + o.y;
+	return (
+		top + r.height > 0 && left + r.width > 0 && top < window.innerHeight && left < window.innerWidth
+	);
 }
 
 /** The component instance an element renders inside. */
@@ -160,18 +177,26 @@ export function getClasses(el: Element, max = 5): string[] {
 	return out;
 }
 
-/** All candidate elements under `document.body`, in document order, minus our overlay. */
-export function allPageElements(doc: Document = document): Element[] {
+/**
+ * All candidate elements under `document.body`, in document order, minus our
+ * overlay. Descends into open shadow roots (their content right after the
+ * host) and, unless `frames: false`, into same-origin iframes' bodies.
+ */
+export function allPageElements(doc: Document = document, options: DeepOptions = {}): Element[] {
 	const body = doc.body;
 	if (!body) return [];
 	const out: Element[] = [];
-	const walk = (el: Element) => {
-		for (const child of Array.from(el.children)) {
+	const walk = (el: Element, depth: number) => {
+		if (depth > MAX_WALK_DEPTH) return;
+		for (const child of composedChildren(el, options)) {
 			if (isOwnUiRoot(child) || isIgnoredElement(child)) continue;
 			out.push(child);
-			walk(child);
+			walk(child, depth + 1);
 		}
 	};
-	walk(body);
+	walk(body, 0);
 	return out;
 }
+
+/** Bounds the recursion of {@link allPageElements} (deeply nested / cyclic trees). */
+const MAX_WALK_DEPTH = 2000;

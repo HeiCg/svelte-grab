@@ -38,6 +38,8 @@ export interface DevStackEntry {
 	column: number;
 	parent: DevStackEntry | null;
 	componentTag?: string;
+	/** Name of the rendered snippet, on `type: 'render'` entries (Svelte 5.58+). */
+	snippetName?: string;
 }
 
 /**
@@ -54,6 +56,16 @@ export interface StackEntry {
 	 * the component whose file contains the location.
 	 */
 	componentName?: string;
+	/** Snippet rendered by a `'render'` entry (Svelte 5.58+). */
+	snippetName?: string;
+	/**
+	 * On an `'each'` entry: 0-based position of the grabbed element's item in
+	 * the rendered list (the `i` of `{#each items as item, i}`), derived from
+	 * the DOM. Absent when it cannot be determined.
+	 */
+	itemIndex?: number;
+	/** On an `'each'` entry: number of rendered items of the block (with `itemIndex`). */
+	itemCount?: number;
 }
 
 /**
@@ -164,6 +176,15 @@ export interface SvelteGrabProps {
 	freezeAnimations?: boolean;
 	/** Freeze :hover/:focus pseudo-states while selection mode is active. Default: true */
 	freezePseudoStates?: boolean;
+	/**
+	 * Hold back page timers while selection mode is active, so a ticking UI does
+	 * not change under the cursor: `setTimeout` / `setInterval` callbacks and
+	 * `requestAnimationFrame` frames run (in order) when selection ends; missed
+	 * interval ticks collapse into one. Cannot freeze microtasks, promises,
+	 * network callbacks (fetch/XHR/WebSocket), DOM events or Svelte's own
+	 * reactive flush. Unfreezes by itself after 10 s. Default: false
+	 */
+	freezeUpdates?: boolean;
 	/** Persist grab history to sessionStorage for cross-navigation reacquisition. Default: true */
 	enableHistoryPersistence?: boolean;
 	/** Enable prompt/input mode (Enter key opens textarea for context). Default: true */
@@ -209,6 +230,24 @@ export interface SvelteGrabProps {
 	 * Default: false
 	 */
 	yieldDoubleClick?: boolean;
+	/**
+	 * File patterns of generic UI components (shadcn-style `components/ui`,
+	 * headless libraries). Stack entries located in these files collapse into
+	 * one `… N UI primitives (Button, Slot)` line in the agent output, and the
+	 * `Component:` line names the nearest app component (`<SettingsForm> (via
+	 * <Button>)`). Strings match as a substring of the path, RegExps with
+	 * `test()`. `[]` turns collapsing off. When every entry is generic the full
+	 * stack is kept. Default: `DEFAULT_GENERIC_COMPONENT_PATTERNS`
+	 * (`/components/ui/`, `/node_modules/`, `/bits-ui/`, `/melt/`,
+	 * `/@melt-ui/`, `/@ark-ui/`)
+	 */
+	genericComponentPatterns?: (string | RegExp)[];
+	/**
+	 * CSP nonce put on the `<style>` elements svelte-grab injects (animation
+	 * freeze, a11y highlights). Default: read from the page
+	 * (`meta[property="csp-nonce"]`, then `style[nonce]`, then `script[nonce]`)
+	 */
+	nonce?: string;
 }
 
 // ============================================================
@@ -364,6 +403,8 @@ export interface PropTraceNode {
 	kind?: 'element' | 'component' | 'block';
 	/** Dev stack type for block nodes (`'if'`, `'each'`, ...). */
 	blockType?: string;
+	/** Snippet rendered by a `render` block (Svelte 5.58+). */
+	snippetName?: string;
 	propsProxy?: Record<string, string>;
 }
 
@@ -671,6 +712,15 @@ export interface SvelteDevKitProps {
 	freezeAnimations?: boolean;
 	/** Freeze :hover/:focus pseudo-states while selection mode is active. Default: true */
 	freezePseudoStates?: boolean;
+	/**
+	 * Hold back page timers while selection mode is active, so a ticking UI does
+	 * not change under the cursor: `setTimeout` / `setInterval` callbacks and
+	 * `requestAnimationFrame` frames run (in order) when selection ends; missed
+	 * interval ticks collapse into one. Cannot freeze microtasks, promises,
+	 * network callbacks (fetch/XHR/WebSocket), DOM events or Svelte's own
+	 * reactive flush. Unfreezes by itself after 10 s. Default: false
+	 */
+	freezeUpdates?: boolean;
 	/** Persist grab history to sessionStorage. Default: true */
 	enableHistoryPersistence?: boolean;
 	/** Enable prompt/input mode. Default: true */
@@ -691,6 +741,10 @@ export interface SvelteDevKitProps {
 	 * context menu is off). Default: 'full'
 	 */
 	hotkeys?: HotkeysMode;
+	/** Generic UI component file patterns (see SvelteGrabProps). Default: DEFAULT_GENERIC_COMPONENT_PATTERNS */
+	genericComponentPatterns?: (string | RegExp)[];
+	/** CSP nonce for injected `<style>` elements (see SvelteGrabProps). Default: read from the page */
+	nonce?: string;
 }
 
 // ============================================================

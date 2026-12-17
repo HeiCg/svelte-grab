@@ -40,4 +40,12 @@ test.describe('SvelteGrab — Alt+Click', () => {
 		// `<List>` usage site in App.svelte.
 		expect(clip).toContain('List (src/App.svelte');
 	});
+
+	test('reports which {#each} item was grabbed', async ({ page }) => {
+		await grab(page, '[data-testid="demo-list-item-2"]');
+
+		const clip = await expectClipboardToContain(page, '{#each} item');
+		// Cherries is the third of the four playground list items.
+		expect(clip).toMatch(/\{#each\} item 3 of 4 \(src\/components\/List\.svelte:\d+\)/);
+	});
 });

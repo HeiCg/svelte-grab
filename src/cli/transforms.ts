@@ -384,6 +384,8 @@ export function injectVitePlugin(content: string): VitePluginResult {
 export interface LayoutOptions {
 	/** Render `<SvelteDevKit enableMcp />` (connects to the MCP server). */
 	enableMcp?: boolean;
+	/** SvelteKit version or range of the project (`^3.2.0`); picks the module `dev` comes from. */
+	kitVersion?: string;
 	/** Language for a newly created file (`lang="ts"` script). */
 	language?: 'ts' | 'js';
 }
@@ -397,7 +399,17 @@ const IMPORTS_SVELTE_GRAB = /from\s+['"]svelte-grab['"]/;
 // The instance <script>, not <script module> / <script context="module">.
 const INSTANCE_SCRIPT = /(<script(?![^>]*\bcontext\s*=)(?![^>]*\bmodule\b)[^>]*>)/;
 const IMPORT_LINE = "import { SvelteDevKit } from 'svelte-grab';";
-const DEV_IMPORT_LINE = "import { dev } from '$app/environment';";
+
+/**
+ * `$app/env` from SvelteKit 3 on: `$app/environment` is deprecated there, has
+ * no types and goes away in Kit 4. Kit 2 only has `$app/environment`, which is
+ * also the fallback when the version is not a number (`latest`, `workspace:*`)
+ * because it runs on both.
+ */
+function devImportLine(kitVersion: string | undefined): string {
+	const major = Number(/\d+/.exec(kitVersion ?? '')?.[0] ?? 0);
+	return `import { dev } from '${major >= 3 ? '$app/env' : '$app/environment'}';`;
+}
 
 function devKitTag(options: LayoutOptions): string {
 	return options.enableMcp ? '<SvelteDevKit enableMcp />' : '<SvelteDevKit />';
@@ -410,7 +422,7 @@ function scriptOpen(content: string | null, options: LayoutOptions): string {
 
 /**
  * Add `<SvelteDevKit />` to a SvelteKit root layout (`src/routes/+layout.svelte`),
- * gated by `dev` from `$app/environment` (still the dev flag in Kit 2 and 3).
+ * gated by SvelteKit's `dev` flag (see {@link devImportLine}).
  * Creates the layout when `existing` is null/empty.
  */
 export function injectKitLayout(
@@ -418,9 +430,10 @@ export function injectKitLayout(
 	options: LayoutOptions = {}
 ): LayoutResult {
 	const tag = devKitTag(options);
+	const devImport = devImportLine(options.kitVersion);
 	if (!existing || !existing.trim()) {
 		const content = `${scriptOpen(null, options)}
-	${DEV_IMPORT_LINE}
+	${devImport}
 	${IMPORT_LINE}
 	let { children } = $props();
 </script>
@@ -439,13 +452,10 @@ export function injectKitLayout(
 	let content = existing;
 	if (INSTANCE_SCRIPT.test(content)) {
 		const children = content.includes('children') ? '' : '\n\tlet { children } = $props();';
-		content = content.replace(
-			INSTANCE_SCRIPT,
-			`$1\n\t${DEV_IMPORT_LINE}\n\t${IMPORT_LINE}${children}`
-		);
+		content = content.replace(INSTANCE_SCRIPT, `$1\n\t${devImport}\n\t${IMPORT_LINE}${children}`);
 	} else {
 		content =
-			`${scriptOpen(content, options)}\n\t${DEV_IMPORT_LINE}\n\t${IMPORT_LINE}\n\tlet { children } = $props();\n</script>\n\n` +
+			`${scriptOpen(content, options)}\n\t${devImport}\n\t${IMPORT_LINE}\n\tlet { children } = $props();\n</script>\n\n` +
 			content;
 	}
 

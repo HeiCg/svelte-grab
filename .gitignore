@@ -15,6 +15,7 @@ playwright/.cache/
 # Demo playground
 examples/playground/node_modules/
 examples/playground/dist/
+examples/playground-kit/node_modules/
 
 # Claude Code agent worktrees
 .claude/worktrees/

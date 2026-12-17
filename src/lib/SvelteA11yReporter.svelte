@@ -10,6 +10,8 @@
 	import { createCopyFeedback } from './utils/copy-with-feedback.js';
 	import { useDevtoolMount } from './utils/use-devtool-mount.svelte.js';
 	import { matchesSecondaryModifier } from './utils/hotkeys.js';
+	import { applyNonce } from './utils/csp-nonce.js';
+	import { getEventTarget, listenInFrames } from './utils/deep-dom.js';
 
 	let {
 		modifier = 'alt',
@@ -70,7 +72,9 @@
 		event.preventDefault();
 		event.stopPropagation();
 
-		const target = event.target as HTMLElement;
+		// composedPath: inside an open shadow root `event.target` is the host.
+		const target = getEventTarget(event) as HTMLElement | null;
+		if (!target) return;
 		const svelteEl = findSvelteElement(target) || target;
 
 		report = analyzeA11y(svelteEl, includeSubtree);
@@ -147,7 +151,7 @@
 			}
 		}
 		// Inject highlight CSS
-		highlightStyleEl = document.createElement('style');
+		highlightStyleEl = applyNonce(document.createElement('style'));
 		highlightStyleEl.textContent = `
 			[data-sg-a11y-highlight="critical"] { outline: 2px solid #ef4444 !important; outline-offset: 2px; }
 			[data-sg-a11y-highlight="warning"] { outline: 2px solid #fbbf24 !important; outline-offset: 2px; }
@@ -173,7 +177,13 @@
 			document.addEventListener('mousedown', handleClick, true);
 			document.addEventListener('contextmenu', handleContextMenu, true);
 			document.addEventListener('keydown', handleKeydown);
+			const stopFrames = listenInFrames(document, [
+				{ type: 'mousedown', listener: handleClick as (e: Event) => void, capture: true },
+				{ type: 'contextmenu', listener: handleContextMenu as (e: Event) => void, capture: true },
+				{ type: 'keydown', listener: handleKeydown as (e: Event) => void }
+			]);
 			return () => {
+				stopFrames();
 				document.removeEventListener('mousedown', handleClick, true);
 				document.removeEventListener('contextmenu', handleContextMenu, true);
 				document.removeEventListener('keydown', handleKeydown);
@@ -324,16 +334,20 @@
 			<DevToolButton
 				onclick={() => {
 					if (report) copyFb.copy(formatA11yForAgent(report));
-				}}>Copy for Agent</DevToolButton
+				}}
 			>
+				Copy for Agent
+			</DevToolButton>
 			<DevToolButton
 				onclick={() => {
 					report = analyzeA11y(document.body, true);
 					const formatted = formatA11yForAgent(report);
 					registerToolOutput('A11yReporter', formatted);
 					copyFb.copy(formatted);
-				}}>Audit Full Page</DevToolButton
+				}}
 			>
+				Audit Full Page
+			</DevToolButton>
 		{/snippet}
 	</DevToolPopup>
 {/if}

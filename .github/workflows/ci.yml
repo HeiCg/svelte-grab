@@ -57,7 +57,9 @@ jobs:
         run: npm ci
 
       - name: Install playground dependencies
-        run: npm --prefix examples/playground ci || npm --prefix examples/playground install
+        run: |
+          npm --prefix examples/playground ci || npm --prefix examples/playground install
+          npm --prefix examples/playground-kit ci
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
