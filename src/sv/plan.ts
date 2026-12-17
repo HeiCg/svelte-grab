@@ -180,11 +180,25 @@ export function runSvelteGrabAddon(ctx: AddonRunContext): AddonReport {
 		});
 	}
 
+	// sv.file passes '' for a missing file, so an empty file reads as missing
+	// (for a manifest too: it is then treated as absent and rewritten).
+	// Returning false leaves the file untouched.
+	const read = (path: string): string | null => {
+		let current: string | null = null;
+		ctx.sv.file(path, (content) => {
+			current = content === '' ? null : content;
+			return false;
+		});
+		return current;
+	};
+
 	// 3. Root layout (Kit) or App.svelte (Vite + Svelte)
 	const layoutOptions = {
 		enableMcp: report.enableMcp,
 		language: ctx.language,
-		kitVersion: ctx.dependencyVersion?.('@sveltejs/kit')
+		kitVersion: ctx.isKit
+			? resolveKitVersion(ctx.dependencyVersion?.('@sveltejs/kit'), read, ctx.file.viteConfig)
+			: undefined
 	};
 	if (ctx.isKit) {
 		ctx.sv.file(`${ctx.directory.kitRoutes}/+layout.svelte`, (content) => {
@@ -213,17 +227,6 @@ export function runSvelteGrabAddon(ctx: AddonRunContext): AddonReport {
 	// one install (and manifest, <dir>/.svelte-grab-skills.json) per agent dir:
 	// unedited files from an older version are updated in place, edited ones
 	// get a <file>.new.
-	// sv.file passes '' for a missing file, so an empty file reads as missing
-	// (for a manifest too: it is then treated as absent and rewritten).
-	// Returning false leaves the file untouched.
-	const read = (path: string): string | null => {
-		let current: string | null = null;
-		ctx.sv.file(path, (content) => {
-			current = content === '' ? null : content;
-			return false;
-		});
-		return current;
-	};
 	const skillFiles = options.skills ? (ctx.skillFiles ?? packagedSkillFiles()) : null;
 	if (options.skills && !skillFiles) {
 		report.notes.push(
@@ -296,6 +299,132 @@ export function runSvelteGrabAddon(ctx: AddonRunContext): AddonReport {
 	}
 
 	return report;
+}
+
+/** Ranges that install the newest release, i.e. Kit 3 today. */
+const LATEST_RANGES = new Set(['', 'latest', 'next', '*', 'x', 'X']);
+const KIT_PACKAGE = '@sveltejs/kit';
+const SVELTE_CONFIG_FILES = [
+	'svelte.config.js',
+	'svelte.config.ts',
+	'svelte.config.mjs',
+	'svelte.config.cjs'
+];
+
+/**
+ * The SvelteKit version to hand to the layout transform (`devImportLine` in
+ * src/cli/transforms.ts reads the first number of it: 3+ imports `dev` from
+ * `$app/env`, else `$app/environment`). Numeric ranges pass through unchanged.
+ *
+ * - `latest`, `next`, `*`, `x`, empty: npm installs the newest Kit, so `'3'`.
+ * - `catalog:` / `catalog:<name>`: the entry in `pnpm-workspace.yaml`.
+ * - still unknown (`workspace:*`, a missing catalog entry, no range): `'3'` when
+ *   the project has the Kit 3 shape (no `svelte.config.*`, Kit options inside
+ *   `sveltekit({ ... })` in the Vite config), else undefined, which keeps
+ *   `$app/environment` (it runs on Kit 2 and 3).
+ *
+ * `read` returns a file's content or null when missing (sv.file, never writing).
+ */
+export function resolveKitVersion(
+	range: string | undefined,
+	read: (path: string) => string | null,
+	viteConfig = 'vite.config.ts'
+): string | undefined {
+	let spec = range?.trim();
+	if (spec?.startsWith('catalog:')) {
+		const catalog = spec.slice('catalog:'.length).trim() || 'default';
+		spec = readCatalogEntry(read('pnpm-workspace.yaml'), catalog, KIT_PACKAGE)?.trim();
+	}
+	if (spec !== undefined) {
+		if (/\d/.test(spec)) return spec;
+		if (LATEST_RANGES.has(spec)) return '3';
+	}
+	return hasKit3Shape(read, viteConfig) ? '3' : undefined;
+}
+
+/** No `svelte.config.*` and a Vite config passing options to `sveltekit({`. */
+function hasKit3Shape(read: (path: string) => string | null, viteConfig: string): boolean {
+	if (SVELTE_CONFIG_FILES.some((file) => read(file) !== null)) return false;
+	const vite = read(viteConfig);
+	return vite !== null && /\bsveltekit\s*\(\s*\{/.test(vite);
+}
+
+/**
+ * Version of `pkg` in a pnpm catalog: `catalog:` (or `catalogs.default`) for
+ * `default`, else `catalogs.<name>`. Reads the block-style YAML pnpm writes
+ * (`key: value` lines, keys optionally quoted); anything else returns undefined.
+ */
+export function readCatalogEntry(
+	yaml: string | null,
+	catalog: string,
+	pkg: string
+): string | undefined {
+	if (!yaml) return undefined;
+	const lines = yaml.split(/\r?\n/);
+	const fromDefault =
+		catalog === 'default' ? findInBlock(lines, blockAfter(lines, 'catalog'), pkg) : undefined;
+	if (fromDefault !== undefined) return fromDefault;
+	const catalogs = blockAfter(lines, 'catalogs');
+	return catalogs ? findInBlock(lines, blockAfter(lines, catalog, catalogs), pkg) : undefined;
+}
+
+interface YamlBlock {
+	/** Indent of the block's children. */
+	indent: number;
+	start: number;
+	end: number;
+}
+
+const YAML_KEY = /^(\s*)(?:'([^']*)'|"([^"]*)"|([^'"\s:#][^:#]*?))\s*:(.*)$/;
+
+/** Lines that are neither blank nor comments, with their indent, key and rest. */
+function yamlEntry(line: string): { indent: number; key: string; rest: string } | null {
+	if (!line.trim() || line.trim().startsWith('#')) return null;
+	const m = YAML_KEY.exec(line);
+	if (!m) return { indent: line.length - line.trimStart().length, key: '', rest: line };
+	return { indent: m[1].length, key: m[2] ?? m[3] ?? m[4], rest: m[5] };
+}
+
+/** The children of the mapping key `key` among the direct children of `parent` (default: top level). */
+function blockAfter(
+	lines: string[],
+	key: string,
+	parent: YamlBlock = { indent: 0, start: 0, end: lines.length }
+): YamlBlock | undefined {
+	for (let i = parent.start; i < parent.end; i++) {
+		const entry = yamlEntry(lines[i]);
+		if (!entry || entry.indent !== parent.indent) continue;
+		if (entry.key !== key || entry.rest.replace(/#.*$/, '').trim()) continue;
+		let end = i + 1;
+		let childIndent = -1;
+		for (; end < parent.end; end++) {
+			const child = yamlEntry(lines[end]);
+			if (!child) continue;
+			if (child.indent <= entry.indent) break;
+			if (childIndent < 0) childIndent = child.indent;
+		}
+		return childIndent < 0 ? undefined : { indent: childIndent, start: i + 1, end };
+	}
+	return undefined;
+}
+
+/** Scalar value of `key` among the direct children of `block`. */
+function findInBlock(
+	lines: string[],
+	block: YamlBlock | undefined,
+	key: string
+): string | undefined {
+	if (!block) return undefined;
+	for (let i = block.start; i < block.end; i++) {
+		const entry = yamlEntry(lines[i]);
+		if (!entry || entry.indent !== block.indent || entry.key !== key) continue;
+		const value = entry.rest
+			.replace(/\s+#.*$/, '')
+			.trim()
+			.replace(/^(['"])(.*)\1$/, '$2');
+		return value || undefined;
+	}
+	return undefined;
 }
 
 /** Lines for sv's `nextSteps`. */

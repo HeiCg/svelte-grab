@@ -19,6 +19,7 @@
 	import LeakyFixture from './components/fixtures/LeakyFixture.svelte';
 	import CleanFixture from './components/fixtures/CleanFixture.svelte';
 	import LeakyRequests from './components/fixtures/LeakyRequests.svelte';
+	import FreezeTicker from './components/fixtures/FreezeTicker.svelte';
 
 	const items = ['Apples', 'Bananas', 'Cherries', 'Dates'];
 
@@ -33,6 +34,9 @@
 	// `?hotkeys=minimal` for e2e/annotations.spec.ts: only Alt+Click, Shift+Alt+Click,
 	// Alt+Drag, Escape and N. Without it the default ('full') stays.
 	const hotkeys = query.get('hotkeys') === 'minimal' ? 'minimal' : undefined;
+	// `?freezeUpdates=1` for e2e/freeze-updates.spec.ts: hold page timers during
+	// selection, with a ticking fixture (only rendered then, so other specs see no ticks).
+	const freezeUpdates = query.get('freezeUpdates') === '1';
 </script>
 
 <!--
@@ -41,7 +45,7 @@
 	detectDevMode() scans for. forceEnable is intentionally NOT set — we want the
 	genuine dev-mode detection path to run so e2e verifies it end-to-end.
 -->
-<SvelteDevKit {enableMcp} {mcpPort} {mcpToken} {hotkeys} />
+<SvelteDevKit {enableMcp} {mcpPort} {mcpToken} {hotkeys} {freezeUpdates} />
 
 <main class="pg-app" data-testid="app-root">
 	<header class="pg-header">
@@ -49,6 +53,7 @@
 		<p class="pg-subtitle" data-testid="subtitle">
 			Alt+Click any element to grab its component stack.
 		</p>
+		{#if freezeUpdates}<FreezeTicker />{/if}
 	</header>
 
 	<section class="pg-grid">

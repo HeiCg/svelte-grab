@@ -72,6 +72,7 @@
 		enableAgentRuntime = true,
 		freezeAnimations = true,
 		freezePseudoStates = true,
+		freezeUpdates = false,
 		enableHistoryPersistence = true,
 		enablePromptMode = true,
 		enableAnnotations = true,
@@ -294,6 +295,7 @@
 		{maxHistorySize}
 		{freezeAnimations}
 		{freezePseudoStates}
+		{freezeUpdates}
 		{enableHistoryPersistence}
 		{enablePromptMode}
 		{enableAnnotations}

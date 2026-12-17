@@ -21,6 +21,13 @@ import { consoleCapture } from './console-capture.js';
 import { hmrTracker } from './hmr.js';
 import { networkCapture } from './network.js';
 import type { RuntimeCommandOutcome, RuntimeHello, RuntimeResultMessage } from './types.js';
+// Own timers: never held back by freezePageUpdates.
+import {
+	internalSetTimeout as setTimeout,
+	internalClearTimeout as clearTimeout,
+	internalSetInterval as setInterval,
+	internalClearInterval as clearInterval
+} from '../utils/freeze-updates.js';
 
 export const RUNTIME_TAB_ID_KEY = 'svelte-grab-tab-id';
 /** BroadcastChannel used to detect a duplicated tab carrying a copied tab id. */

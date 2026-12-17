@@ -46,6 +46,7 @@ These are separate TypeScript projects. `src/lib/` uses Svelte's compiler; the r
 ### Package Exports
 
 - `svelte-grab` — main entry, all Svelte components + core utilities + types
+- `svelte-grab/primitives` — framework-free building blocks for custom pickers (`src/lib/primitives.ts`: `getElementContext`, `formatElementContext`, `getComponentStack`, `findSvelteOwner`, `freezeAnimations`, `freezePageUpdates`, `openInEditor`, `isSvelteDevMode`), thin wrappers over the utils below; `node` condition -> `primitives.server.ts` stubs (a test keeps the export lists equal)
 - `svelte-grab/mcp` — MCP server (Node.js)
 - `svelte-grab/vite` — optional Vite plugin (Node.js)
 - `svelte-grab/sv` — `sv` community add-on (`npx sv add svelte-grab`; Node.js)
@@ -96,6 +97,7 @@ These are separate TypeScript projects. `src/lib/` uses Svelte's compiler; the r
 - `drag-selection.ts` — Multi-element drag selection via point-sampling: finds DOM elements covered by a drag rectangle.
 - `freeze-animations.ts` — Freezes CSS/SVG/Web Animations API animations and transitions during context capture for a stable visual snapshot; returns an unfreeze cleanup.
 - `freeze-pseudo-states.ts` — Freezes `:hover`/`:focus`/`:focus-visible` by baking computed styles inline during context capture.
+- `freeze-updates.ts` — `freezePageUpdates()` (opt-in `freezeUpdates` prop): wraps the `setTimeout`/`setInterval`/`requestAnimationFrame` globals and holds page callbacks while selecting (nested count, 10 s safety unfreeze). svelte-grab's own timers must use `internalSetTimeout` & co. (SvelteGrab, copy-with-feedback, agent-client and runtime/connection import them aliased as the global names).
 
 ### Security rules (`src/lib/security/`)
 
@@ -131,7 +133,7 @@ Still supported, no new providers/features; new integrations use MCP. WebSocket 
 
 ### sv add-on (`src/sv/`)
 
-The `sv` community add-on, shipped in the main package as the `./sv` export (`npx sv add svelte-grab`). sv 1.x unpacks the svelte-grab tarball into its own `node_modules` without installing dependencies and imports `svelte-grab/sv`, so the add-on module graph may only import relative modules and `node:` builtins (no runtime import of `sv`: `defineAddon` is an identity function, and `sv add file:<path>` resolves the symlinked add-on outside sv). sv requires `sv` in `peerDependencies` (optional here) and the keyword `sv-add`. `src/sv/plan.ts` holds the logic against a minimal sv-like interface, reuses `src/cli/transforms.ts` and `src/cli/skills-plan.ts`, and reads the skills and version from the package itself (`src/utils/packaged-skills.ts`); `src/sv/index.ts` is the add-on definition. Built by the server tsc into `dist/sv/`. Root Vitest covers it (`tests/sv-addon.test.ts`) with a fake `sv`; never install `sv` in the root.
+The `sv` community add-on, shipped in the main package as the `./sv` export (`npx sv add svelte-grab`). sv 1.x unpacks the svelte-grab tarball into its own `node_modules` without installing dependencies and imports `svelte-grab/sv`, so the add-on module graph may only import relative modules and `node:` builtins (no runtime import of `sv`: `defineAddon` is an identity function, and `sv add file:<path>` resolves the symlinked add-on outside sv). sv requires `sv` in `peerDependencies` (optional here) and the keyword `sv-add`. `src/sv/plan.ts` holds the logic against a minimal sv-like interface (it also resolves a non-numeric Kit range: `latest`/`*` -> Kit 3, `catalog:` from `pnpm-workspace.yaml`, else the Kit 3 project shape), reuses `src/cli/transforms.ts` and `src/cli/skills-plan.ts`, and reads the skills and version from the package itself (`src/utils/packaged-skills.ts`); `src/sv/index.ts` is the add-on definition. Built by the server tsc into `dist/sv/`. Root Vitest covers it (`tests/sv-addon.test.ts`) with a fake `sv`; never install `sv` in the root.
 
 ### Agent skills (`skills/`)
 

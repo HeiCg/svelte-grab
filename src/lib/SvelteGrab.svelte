@@ -42,6 +42,15 @@
 	import { AgentClient } from './core/agent-client.js';
 	import { freezeGlobalAnimations } from './utils/freeze-animations.js';
 	import { freezePseudoStates as freezePseudoStatesFn } from './utils/freeze-pseudo-states.js';
+	// Our own timers shadow the globals so a `freezeUpdates` freeze never holds them back.
+	import {
+		freezePageUpdates,
+		installUpdateInterceptors,
+		internalSetTimeout as setTimeout,
+		internalClearTimeout as clearTimeout,
+		internalRequestAnimationFrame as requestAnimationFrame,
+		internalCancelAnimationFrame as cancelAnimationFrame
+	} from './utils/freeze-updates.js';
 	import { loadHistory, addHistoryEntry } from './utils/history-storage.js';
 	import { createElementSelector } from './utils/element-selector.js';
 	import { getElementsInDragRect } from './utils/drag-selection.js';
@@ -129,6 +138,7 @@
 		enableAgentRuntime = true,
 		freezeAnimations: freezeAnimationsProp = true,
 		freezePseudoStates: freezePseudoStatesProp = true,
+		freezeUpdates: freezeUpdatesProp = false,
 		enableHistoryPersistence = true,
 		enablePromptMode = true,
 		screenshotSkipFonts = true,
@@ -271,6 +281,11 @@
 	// ============================================================
 	let unfreezeAnimations: (() => void) | null = null;
 	let unfreezePseudoStates: (() => void) | null = null;
+	let unfreezeUpdates: (() => void) | null = null;
+	// Wrap the timer globals now, before child components mount, so intervals they
+	// start are held back by a later freeze too (pass-through until then). Read once, on purpose.
+	// svelte-ignore state_referenced_locally
+	const releaseUpdateInterceptors = freezeUpdatesProp ? installUpdateInterceptors() : null;
 
 	// ============================================================
 	// Prompt mode state
@@ -575,6 +590,9 @@
 		if (freezePseudoStatesProp && !unfreezePseudoStates) {
 			unfreezePseudoStates = freezePseudoStatesFn();
 		}
+		if (freezeUpdatesProp && !unfreezeUpdates) {
+			unfreezeUpdates = freezePageUpdates();
+		}
 	}
 
 	/** Deactivate freeze effects when exiting selection mode */
@@ -586,6 +604,10 @@
 		if (unfreezePseudoStates) {
 			unfreezePseudoStates();
 			unfreezePseudoStates = null;
+		}
+		if (unfreezeUpdates) {
+			unfreezeUpdates();
+			unfreezeUpdates = null;
 		}
 	}
 
@@ -1651,6 +1673,8 @@
 		agentRuntime?.stop();
 		agentRuntime = null;
 		releaseEarlyNetworkCapture();
+		unfreezeUpdates?.();
+		releaseUpdateInterceptors?.();
 		pluginRegistry.clear();
 		destroyGlobalAPI();
 	});
