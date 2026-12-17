@@ -181,7 +181,11 @@ export function runSvelteGrabAddon(ctx: AddonRunContext): AddonReport {
 	}
 
 	// 3. Root layout (Kit) or App.svelte (Vite + Svelte)
-	const layoutOptions = { enableMcp: report.enableMcp, language: ctx.language };
+	const layoutOptions = {
+		enableMcp: report.enableMcp,
+		language: ctx.language,
+		kitVersion: ctx.dependencyVersion?.('@sveltejs/kit')
+	};
 	if (ctx.isKit) {
 		ctx.sv.file(`${ctx.directory.kitRoutes}/+layout.svelte`, (content) => {
 			const injected = injectKitLayout(content || null, layoutOptions);

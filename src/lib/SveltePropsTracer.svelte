@@ -16,6 +16,7 @@
 		isExcludedPath,
 		getElementPreview
 	} from './utils/shared.js';
+	import { blockLabel } from './utils/agent-format.js';
 	import { registerToolOutput } from './utils/unified-export.js';
 	import DevToolPopup from './ui/DevToolPopup.svelte';
 	import DevToolButton from './ui/DevToolButton.svelte';
@@ -117,7 +118,7 @@
 				componentName: isBlock ? null : item.componentName,
 				depth: isBlock ? depth : depth + 1,
 				kind: item.kind,
-				...(isBlock ? { blockType: String(item.type) } : {})
+				...(isBlock ? { blockType: String(item.type), snippetName: item.snippetName } : {})
 			});
 			if (added && !isBlock) depth++;
 		}
@@ -152,11 +153,11 @@
 
 	/**
 	 * Display label for a trace node: `<Name>` for components/elements,
-	 * `{#if}` / `{#each}` / `{@render}` for blocks.
+	 * `{#if}` / `{#each}` / `{@render row()}` for blocks.
 	 */
 	function nodeLabel(node: PropTraceNode): string {
 		if (node.kind === 'block') {
-			return node.blockType === 'render' ? '{@render}' : `{#${node.blockType ?? 'block'}}`;
+			return blockLabel(node.blockType ?? 'block', node.snippetName) ?? '';
 		}
 		return `<${node.componentName || 'element'}>`;
 	}

@@ -24,6 +24,7 @@ export const RULE_IDS = [
 	'kit/action-no-auth',
 	'kit/remote-no-auth',
 	'kit/csrf-trusted-origins-wildcard',
+	'kit/csrf-check-disabled',
 	'kit/csp-missing',
 	'js/eval',
 	'js/postmessage-no-origin',

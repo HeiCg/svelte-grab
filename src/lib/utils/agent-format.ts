@@ -73,7 +73,7 @@ export function formatForAgent(
 			// Component entries carry the child's tag; their file is the usage site.
 			// Block entries (if/each/await/key/render) are labelled as blocks.
 			const name =
-				blockLabel(entry.type) ||
+				blockLabel(entry.type, entry.snippetName) ||
 				entry.componentName ||
 				extractComponentName(entry.file) ||
 				entry.file.split('/').pop() ||
@@ -136,8 +136,9 @@ export function formatMultipleForAgent(
 		.join('\n\n');
 }
 
-/** `{#each}`-style label for Svelte block stack entries, or `null` for components/elements. */
-function blockLabel(type: string | undefined): string | null {
+/** `{#each}` / `{@render row()}` label for Svelte block stack entries, or `null` for components/elements. */
+export function blockLabel(type: string | undefined, snippetName?: string): string | null {
 	if (!type || type === 'component' || type === 'element') return null;
-	return type === 'render' ? '{@render}' : `{#${type}}`;
+	if (type === 'render') return snippetName ? `{@render ${snippetName}()}` : '{@render}';
+	return `{#${type}}`;
 }

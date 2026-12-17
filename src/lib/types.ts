@@ -38,6 +38,8 @@ export interface DevStackEntry {
 	column: number;
 	parent: DevStackEntry | null;
 	componentTag?: string;
+	/** Name of the rendered snippet, on `type: 'render'` entries (Svelte 5.58+). */
+	snippetName?: string;
 }
 
 /**
@@ -54,6 +56,8 @@ export interface StackEntry {
 	 * the component whose file contains the location.
 	 */
 	componentName?: string;
+	/** Snippet rendered by a `'render'` entry (Svelte 5.58+). */
+	snippetName?: string;
 }
 
 /**
@@ -364,6 +368,8 @@ export interface PropTraceNode {
 	kind?: 'element' | 'component' | 'block';
 	/** Dev stack type for block nodes (`'if'`, `'each'`, ...). */
 	blockType?: string;
+	/** Snippet rendered by a `render` block (Svelte 5.58+). */
+	snippetName?: string;
 	propsProxy?: Record<string, string>;
 }
 

@@ -13,10 +13,16 @@ import { defineConfig, devices } from '@playwright/test';
  * same variable, so a second run (`SG_E2E_PORT=5219 npx playwright test`) gets
  * its own dev server. With a custom port an existing server is never reused:
  * whatever already listens there is not known to be this playground.
+ *
+ * `e2e/sveltekit.spec.ts` runs against a second app, the SvelteKit 3 one in
+ * `examples/playground-kit`, on `SG_E2E_KIT_PORT` (default: SG_E2E_PORT + 1).
  */
 
 const PORT = Number(process.env.SG_E2E_PORT || 5189);
 const BASE_URL = `http://localhost:${PORT}`;
+const KIT_PORT = Number(process.env.SG_E2E_KIT_PORT || PORT + 1);
+const KIT_URL = `http://localhost:${KIT_PORT}`;
+const reuseExistingServer = !process.env.CI && !process.env.SG_E2E_PORT;
 
 export default defineConfig({
 	testDir: './e2e',
@@ -41,7 +47,12 @@ export default defineConfig({
 		{
 			name: 'chromium',
 			use: { ...devices['Desktop Chrome'] },
-			testIgnore: /hmr\.spec\.ts$/
+			testIgnore: /(hmr|sveltekit)\.spec\.ts$/
+		},
+		{
+			name: 'kit',
+			use: { ...devices['Desktop Chrome'], baseURL: KIT_URL },
+			testMatch: /sveltekit\.spec\.ts$/
 		},
 		{
 			// hmr.spec.ts edits playground files on disk; the HMR updates it
@@ -53,13 +64,24 @@ export default defineConfig({
 		}
 	],
 
-	webServer: {
-		command: 'npm --prefix examples/playground run dev',
-		env: { SG_E2E_PORT: String(PORT) },
-		url: BASE_URL,
-		reuseExistingServer: !process.env.CI && !process.env.SG_E2E_PORT,
-		timeout: 120_000,
-		stdout: 'pipe',
-		stderr: 'pipe'
-	}
+	webServer: [
+		{
+			command: 'npm --prefix examples/playground run dev',
+			env: { SG_E2E_PORT: String(PORT) },
+			url: BASE_URL,
+			reuseExistingServer,
+			timeout: 120_000,
+			stdout: 'pipe',
+			stderr: 'pipe'
+		},
+		{
+			command: 'npm --prefix examples/playground-kit run dev',
+			env: { SG_E2E_KIT_PORT: String(KIT_PORT) },
+			url: KIT_URL,
+			reuseExistingServer: reuseExistingServer && !process.env.SG_E2E_KIT_PORT,
+			timeout: 120_000,
+			stdout: 'pipe',
+			stderr: 'pipe'
+		}
+	]
 });

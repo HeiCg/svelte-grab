@@ -8,7 +8,8 @@
  * where `parent` is the dev stack, nearest first. A `type: 'component'` entry
  * carries the USAGE SITE (`file/line/column` of `<Child />` in the parent file)
  * and `componentTag` (the child's tag name). Other entry types
- * (`if/each/await/key/render`) are template blocks, not components.
+ * (`if/each/await/key/render`) are template blocks, not components. From 5.58
+ * a `render` entry also has `snippetName`.
  *
  * Every tool goes through the helpers below instead of touching
  * `__svelte_meta` directly. They are pure (no component state) so the
@@ -95,6 +96,8 @@ export interface DevStackItem {
 	 * name. For blocks: the component whose file contains the block.
 	 */
 	componentName: string | null;
+	/** Snippet rendered by a `render` block (Svelte 5.58+). */
+	snippetName?: string;
 	/** `file/line/column` of the entry (for components: where `<Child />` is written). */
 	usageSite: SvelteSourceLocation;
 	/** The raw entry. */
@@ -119,6 +122,7 @@ export function walkDevStack(meta: SvelteMeta | null | undefined): DevStackItem[
 				kind: isComponent ? 'component' : 'block',
 				type: entry.type,
 				componentName: (isComponent && entry.componentTag) || extractComponentName(file),
+				...(entry.type === 'render' && entry.snippetName ? { snippetName: entry.snippetName } : {}),
 				usageSite: { file, line, column: entry.column || 0 },
 				entry
 			});
@@ -182,7 +186,8 @@ export function getComponentStack(
 			file: item.usageSite.file,
 			line: item.usageSite.line,
 			column: item.usageSite.column,
-			...(item.componentName ? { componentName: item.componentName } : {})
+			...(item.componentName ? { componentName: item.componentName } : {}),
+			...(item.snippetName ? { snippetName: item.snippetName } : {})
 		});
 	}
 

@@ -101,8 +101,8 @@ function secretRules(file: SourceFile, context: FileContext, sink: FindingSink):
 				`${m.label} in client-reachable code`,
 				ev,
 				server
-					? 'Revoke and rotate this credential, then read it on the server only ($env/static/private or $env/dynamic/private in a +page.server / +server / $lib/server module).'
-					: 'Check whether this token grants access on its own; if so move it to server-only code ($env/static/private) and rotate it.'
+					? 'Revoke and rotate this credential, then read it on the server only, in a +page.server / +server / src/lib/server module ($app/env/private in SvelteKit 3, $env/static/private in SvelteKit 2).'
+					: 'Check whether this token grants access on its own; if so move it to server-only code ($app/env/private in SvelteKit 3, $env/static/private in SvelteKit 2) and rotate it.'
 			);
 		} else {
 			sink.add(
@@ -112,7 +112,7 @@ function secretRules(file: SourceFile, context: FileContext, sink: FindingSink):
 				'needs_validation',
 				`${m.label} hardcoded in ${where}`,
 				ev,
-				'Not shipped to the browser, but committed to the repository: move it to an environment variable ($env/static/private) and rotate it if it was ever pushed.'
+				'Not shipped to the browser, but committed to the repository: move it to a private environment variable ($app/env/private in SvelteKit 3, $env/static/private in SvelteKit 2) and rotate it if it was ever pushed.'
 			);
 		}
 	}
@@ -135,7 +135,7 @@ function secretRules(file: SourceFile, context: FileContext, sink: FindingSink):
 				'needs_validation',
 				`Possible hardcoded ${keyKind} ("${name}") in client-reachable code`,
 				ev,
-				'If this is a real credential, move it to server-only code ($env/static/private) and rotate it; public identifiers can be ignored.'
+				'If this is a real credential, move it to server-only code ($app/env/private in SvelteKit 3, $env/static/private in SvelteKit 2) and rotate it; public identifiers can be ignored.'
 			);
 		} else {
 			sink.add(
@@ -145,7 +145,7 @@ function secretRules(file: SourceFile, context: FileContext, sink: FindingSink):
 				'needs_validation',
 				`Possible hardcoded ${keyKind} ("${name}") in ${where}`,
 				ev,
-				'Read credentials from the environment ($env/static/private) instead of committing them.'
+				'Read credentials from the environment ($app/env/private in SvelteKit 3, $env/static/private in SvelteKit 2) instead of committing them.'
 			);
 		}
 	}

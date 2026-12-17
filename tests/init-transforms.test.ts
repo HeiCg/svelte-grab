@@ -181,6 +181,21 @@ describe('mergeMcpJson', () => {
 });
 
 describe('injectKitLayout', () => {
+	it.each([
+		['^3.2.0', '$app/env'],
+		['3.5.3', '$app/env'],
+		['workspace:^4.0.0', '$app/env'],
+		['^2.70.4', '$app/environment'],
+		['latest', '$app/environment'],
+		[undefined, '$app/environment']
+	])('imports dev for Kit %s from %s', (kitVersion, module) => {
+		for (const layout of [null, '<slot />\n', '<script>\n</script>\n']) {
+			expect(injectKitLayout(layout, { kitVersion }).content).toContain(
+				`import { dev } from '${module}';`
+			);
+		}
+	});
+
 	it('creates a dev-gated layout, with enableMcp when asked', () => {
 		const result = injectKitLayout(null, { enableMcp: true });
 		expect(result.changed).toBe(true);

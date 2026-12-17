@@ -16,7 +16,7 @@ import { join, resolve } from 'path';
 import { dependencyAdvisories } from './deps.js';
 import { kitRules } from './rules/kit.js';
 import { codeRules } from './rules/code.js';
-import { envRules } from './rules/env.js';
+import { envDeclarationRules, envRules } from './rules/env.js';
 import { svelteRules } from './rules/svelte.js';
 import type { RuleContext, SvelteParse } from './rules/shared.js';
 import { redactText, sha256Hex } from './secrets.js';
@@ -152,12 +152,13 @@ export function audit(options: AuditOptions = {}): AuditResult {
 	for (const file of files.values()) {
 		const context = classifyFile(file.rel);
 		if (context === 'env') {
-			raw.push(...envRules(file).findings);
+			raw.push(...envRules(file, ctx).findings);
 			continue;
 		}
 		raw.push(...codeRules(file, context, ctx).findings);
 		if (context === 'test') continue;
 		if (file.rel.endsWith('.svelte')) raw.push(...svelteRules(file, ctx).findings);
+		raw.push(...envDeclarationRules(file, ctx).findings);
 		raw.push(...kitRules(file, ctx).findings);
 	}
 

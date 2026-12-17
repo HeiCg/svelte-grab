@@ -72,6 +72,11 @@ SG_E2E_PORT=5219 npx playwright test
 With `SG_E2E_PORT` set, Playwright always starts a fresh playground and never
 reuses a server already listening on that port.
 
+`e2e/sveltekit.spec.ts` runs against a second app, the SvelteKit 3 one in
+`examples/playground-kit` (install it once with
+`npm --prefix examples/playground-kit ci`), on `SG_E2E_KIT_PORT` (default:
+`SG_E2E_PORT` + 1).
+
 ## Dev-only security note
 
 svelte-grab is a **development tool**. All components read `__svelte_meta`,
