@@ -63,7 +63,8 @@ Use real input (those tools) for trusted clicks, typing, screenshots, viewports.
   in the page and typing comments. Each annotation = one change; `refs` go straight to
   `ui_inspect`. Pass `clear: true` once you have taken them.
 - `watch_for_grab`: blocks until the human Alt+Clicks an element and sends a prompt.
-  Use only when the human asks you to listen.
+  Use only when the human asks you to listen. Grabs made while you work are queued:
+  call it again after each one (oldest first) until the human says stop.
 
 ## Which tool when
 

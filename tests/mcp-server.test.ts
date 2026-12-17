@@ -174,6 +174,7 @@ describe('MCP HTTP server', () => {
 			preferredPort: preferred,
 			portFallback: false,
 			hasContext: expect.any(Boolean),
+			queuedGrabs: expect.any(Number),
 			agentWatching: false,
 			watcherCount: 0,
 			sseClients: 0

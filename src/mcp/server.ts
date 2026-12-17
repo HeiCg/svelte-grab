@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_MCP_PORT, MCP_PORT_RANGE_SIZE, MCP_SERVICE_ID } from './constants.js';
+import { formatGrab, GrabQueue, type GrabContext, type GrabDelivery } from './grab-queue.js';
 import { findAvailablePort } from '../utils/port.js';
 import {
 	LOOPBACK_HOST,
@@ -34,9 +35,8 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024;
 /** How long / how much of an oversized body is discarded before the 413 is forced out. */
 const OVERSIZED_DRAIN_MS = 5_000;
 const OVERSIZED_DRAIN_BYTES = 64 * 1024 * 1024;
-/** Cap on retained SSE clients and pending watchers (bounds memory). */
+/** Cap on retained SSE clients (bounds memory). */
 const MAX_SSE_CLIENTS = 100;
-const MAX_WATCHERS = 100;
 
 export interface McpServerOptions extends SecurityOptions {
 	port?: number;
@@ -83,14 +83,10 @@ let security: SecurityConfig = resolveSecurityConfig();
 // CDP mode (Phase 8b) — null (off) unless --cdp / SVELTE_GRAB_CDP is set.
 let cdpConfig: CdpConfig | null = null;
 
-interface ContextPayload {
-	content: string[];
-	prompt?: string;
-	toolName?: string;
-}
+type ContextPayload = GrabContext;
 
-// Stored context — last context sent by the browser
-let storedContext: ContextPayload | null = null;
+// Grabs sent by the browser and not read by an agent yet
+const grabs = new GrabQueue();
 
 // Per-tool context storage
 const toolContexts = new Map<string, { content: string; timestamp: number }>();
@@ -107,27 +103,11 @@ interface SessionHistoryEntry {
 let sessionHistory: SessionHistoryEntry[] = [];
 let sessionCounter = 0;
 
-// ============================================================
-// Watch queue — resolves pending watch_for_grab tool calls
-// ============================================================
-type WatchResolver = (ctx: ContextPayload) => void;
-const watchQueue: WatchResolver[] = [];
-
 // SSE clients — for browser real-time status
 const sseClients = new Set<ServerResponse>();
 
-// Track whether an agent is currently watching
-let agentWatching = false;
-
-/**
- * Notify all pending watchers that new context arrived.
- */
-function notifyWatchers(ctx: ContextPayload): void {
-	const waiters = watchQueue.splice(0);
-	for (const resolve of waiters) {
-		resolve(ctx);
-	}
-}
+/** Whether an agent is blocked in watch_for_grab. */
+const isAgentWatching = (): boolean => grabs.waiting > 0;
 
 /**
  * Send an SSE event to all connected browsers.
@@ -338,11 +318,9 @@ function sendJson(res: ServerResponse, status: number, data: unknown): void {
 
 /**
  * Process incoming context from the browser.
- * Stores it, saves to history, and notifies any waiting agents.
+ * Saves it to history and hands it to the waiting agents, or queues it.
  */
 function processIncomingContext(data: ContextPayload): void {
-	storedContext = data;
-
 	// Store per-tool context if toolName provided
 	if (data.toolName) {
 		toolContexts.set(data.toolName, {
@@ -365,8 +343,9 @@ function processIncomingContext(data: ContextPayload): void {
 		sessionHistory = sessionHistory.slice(-50);
 	}
 
-	// Notify waiting agents (watch_for_grab)
-	notifyWatchers(data);
+	// Hand it to waiting agents (watch_for_grab), or queue it until one reads it
+	const agentWatching = isAgentWatching();
+	grabs.push(data);
 
 	// Notify browsers that context was received
 	broadcastSSE('context-received', {
@@ -411,6 +390,9 @@ async function handleMcpProtocol(req: IncomingMessage, res: ServerResponse): Pro
 		// Stateless: a fresh server + transport per request, no session ids.
 		const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
 		await server.connect(transport);
+		// Client gone (cancelled or timed out): abort its pending watch_for_grab,
+		// so the next grab is queued instead of answered into a closed response.
+		res.on('close', () => void server.close().catch(() => {}));
 		await transport.handleRequest(req, res, parsedBody);
 	} catch {
 		if (!res.headersSent) sendJson(res, 501, { error: '@modelcontextprotocol/sdk not installed' });
@@ -425,8 +407,9 @@ function extractToolSection(toolName: string): string | null {
 	const toolCtx = toolContexts.get(toolName);
 	if (toolCtx) return toolCtx.content;
 
-	if (!storedContext) return null;
-	const fullText = storedContext.content.join('\n');
+	const latest = grabs.peekLatest();
+	if (!latest) return null;
+	const fullText = latest.content.join('\n');
 	const regex = new RegExp(`\\[${toolName}\\][\\s\\S]*?(?=\\n={30,}\\n\\[|$)`);
 	const match = fullText.match(regex);
 	return match ? match[0] : null;
@@ -447,51 +430,31 @@ function registerMcpTools(server: McpToolServer & McpPromptServer, z: ZodNamespa
 				'Waits for the user to select a component in the browser and send context via svelte-grab. ' +
 				'This tool BLOCKS until the user Alt+Clicks an element and submits their prompt. ' +
 				"Returns the component context (file paths, component stack, HTML) plus the user's instruction. " +
-				'Call this in a loop to continuously receive instructions from the browser. ' +
+				'Call this in a loop to continuously receive instructions from the browser: grabs made while you work are queued and returned oldest first. ' +
 				'The user selects a component, types what they want changed, and hits Enter — you receive everything here.'
 		},
-		async () => {
-			agentWatching = true;
-			broadcastSSE('agent-status', { status: 'watching', message: 'Claude Code is listening...' });
+		// No inputSchema: the SDK passes the request's `extra` as the only argument.
+		async (extra) => {
+			const signal = extra?.signal instanceof AbortSignal ? extra.signal : undefined;
+			const pending = grabs.next(signal);
+			if (isAgentWatching()) {
+				broadcastSSE('agent-status', {
+					status: 'watching',
+					message: 'Claude Code is listening...'
+				});
+			}
 
-			// If there's already unread context, return it immediately
-			if (storedContext) {
-				const ctx = storedContext;
-				storedContext = null;
-
-				const parts: string[] = [...ctx.content];
-				if (ctx.prompt) {
-					parts.push(`\nUser instruction: ${ctx.prompt}`);
+			let delivery: GrabDelivery;
+			try {
+				delivery = await pending;
+			} catch (err) {
+				if (!isAgentWatching()) {
+					broadcastSSE('agent-status', { status: 'idle', message: 'No agent connected' });
 				}
-
-				agentWatching = false;
-				broadcastSSE('agent-status', { status: 'processing', message: 'Processing...' });
-
-				return {
-					content: [{ type: 'text', text: parts.join('\n') }]
-				};
+				throw err;
 			}
-
-			// Wait for the next context from the browser (cap pending watchers)
-			const ctx = await new Promise<ContextPayload>((resolve) => {
-				if (watchQueue.length >= MAX_WATCHERS) watchQueue.shift();
-				watchQueue.push(resolve);
-			});
-
-			// Clear stored context since we're consuming it
-			storedContext = null;
-
-			const parts: string[] = [...ctx.content];
-			if (ctx.prompt) {
-				parts.push(`\nUser instruction: ${ctx.prompt}`);
-			}
-
-			agentWatching = false;
 			broadcastSSE('agent-status', { status: 'processing', message: 'Processing...' });
-
-			return {
-				content: [{ type: 'text', text: parts.join('\n') }]
-			};
+			return { content: [{ type: 'text', text: formatGrab(delivery) }] };
 		}
 	);
 
@@ -500,10 +463,11 @@ function registerMcpTools(server: McpToolServer & McpPromptServer, z: ZodNamespa
 		{
 			title: 'Get last element context',
 			description:
-				'Returns the last element context captured by svelte-grab in the browser. Returns the grabbed component stack, HTML preview, and optional prompt. Context is cleared after reading.'
+				'Returns the last unread element context captured by svelte-grab in the browser, without waiting. Returns the grabbed component stack, HTML preview, and optional prompt. It is cleared after reading; older unread grabs stay queued for watch_for_grab.'
 		},
 		async () => {
-			if (!storedContext) {
+			const delivery = grabs.takeLatest();
+			if (!delivery) {
 				return {
 					content: [
 						{
@@ -514,17 +478,7 @@ function registerMcpTools(server: McpToolServer & McpPromptServer, z: ZodNamespa
 				};
 			}
 
-			const ctx = storedContext;
-			storedContext = null;
-
-			const parts: string[] = [...ctx.content];
-			if (ctx.prompt) {
-				parts.push(`\nUser instruction: ${ctx.prompt}`);
-			}
-
-			return {
-				content: [{ type: 'text', text: parts.join('\n') }]
-			};
+			return { content: [{ type: 'text', text: formatGrab(delivery) }] };
 		}
 	);
 
@@ -694,11 +648,11 @@ function registerMcpTools(server: McpToolServer & McpPromptServer, z: ZodNamespa
 		async () => {
 			const tools: string[] = [];
 
-			if (storedContext) {
-				tools.push('element_context: available (last grab)');
+			if (grabs.size > 0) {
+				tools.push(`element_context: available (${grabs.size} unread)`);
 			}
 
-			if (agentWatching) {
+			if (isAgentWatching()) {
 				tools.push('watch_for_grab: active (waiting for browser input)');
 			}
 
@@ -795,9 +749,10 @@ function createHttpHandler(listen: ListenInfo) {
 				port: listen.port,
 				preferredPort: listen.preferredPort,
 				portFallback: listen.port !== listen.preferredPort,
-				hasContext: storedContext !== null,
-				agentWatching,
-				watcherCount: watchQueue.length,
+				hasContext: grabs.size > 0,
+				queuedGrabs: grabs.size,
+				agentWatching: isAgentWatching(),
+				watcherCount: grabs.waiting,
 				sseClients: sseClients.size
 			});
 			return;
@@ -814,8 +769,8 @@ function createHttpHandler(listen: ListenInfo) {
 
 			// Send current status immediately
 			const statusPayload = JSON.stringify({
-				status: agentWatching ? 'watching' : 'idle',
-				message: agentWatching ? 'Claude Code is listening...' : 'No agent connected'
+				status: isAgentWatching() ? 'watching' : 'idle',
+				message: isAgentWatching() ? 'Claude Code is listening...' : 'No agent connected'
 			});
 			res.write(`event: agent-status\ndata: ${statusPayload}\n\n`);
 
@@ -849,6 +804,7 @@ function createHttpHandler(listen: ListenInfo) {
 				});
 				return;
 			}
+			const agentWatching = isAgentWatching();
 			processIncomingContext(body.data);
 			sendJson(res, 200, { ok: true, agentWatching });
 			return;
