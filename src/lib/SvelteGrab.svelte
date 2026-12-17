@@ -1786,17 +1786,18 @@
 		<div class="sg-ann-header">
 			<span class="sg-ann-title">Annotations ({annotationViews.length})</span>
 			{#if annotationsSent}
-				<span class="sg-ann-sent" aria-live="polite"
-					>{enableMcp ? 'Sent and copied' : 'Copied'}</span
-				>
+				<span class="sg-ann-sent" aria-live="polite">
+					{enableMcp ? 'Sent and copied' : 'Copied'}
+				</span>
 			{/if}
 			<button
 				class="sg-ann-icon-btn"
 				onclick={() => (annotationTrayCollapsed = !annotationTrayCollapsed)}
 				aria-expanded={!annotationTrayCollapsed}
 				aria-label={annotationTrayCollapsed ? 'Expand annotations' : 'Collapse annotations'}
-				>{annotationTrayCollapsed ? '▴' : '▾'}</button
 			>
+				{annotationTrayCollapsed ? '▴' : '▾'}
+			</button>
 		</div>
 		{#if !annotationTrayCollapsed}
 			<ol class="sg-ann-list">
@@ -1810,8 +1811,10 @@
 								class="sg-ann-icon-btn"
 								onclick={() => annotationStore.remove(id)}
 								aria-label="Delete annotation #{id}"
-								title="Delete annotation #{id}">&times;</button
+								title="Delete annotation #{id}"
 							>
+								&times;
+							</button>
 						</div>
 						<textarea
 							class="sg-ann-comment"
@@ -1840,13 +1843,17 @@
 				onclick={sendAllAnnotations}
 				title={enableMcp
 					? 'Copy all annotations and send them to the MCP server'
-					: 'Copy all annotations for your agent'}>Send all</DevToolButton
+					: 'Copy all annotations for your agent'}
 			>
+				Send all
+			</DevToolButton>
 			<DevToolButton
 				block={false}
 				onclick={() => annotationStore.clear()}
-				title="Delete every annotation">Clear all</DevToolButton
+				title="Delete every annotation"
 			>
+				Clear all
+			</DevToolButton>
 		</div>
 	</div>
 {/if}
@@ -2127,9 +2134,9 @@
 				"></textarea>
 			<div style="display: flex; gap: 6px; margin-top: 6px;">
 				{#if annotating}
-					<button class="sg-ann-primary-btn" onclick={() => saveAnnotation(annotationTargets)}
-						>Add annotation #{annotationNextId}</button
-					>
+					<button class="sg-ann-primary-btn" onclick={() => saveAnnotation(annotationTargets)}>
+						Add annotation #{annotationNextId}
+					</button>
 					<button class="sg-ann-secondary-btn" onclick={() => closePromptOverlay()}>Cancel</button>
 				{:else if enableMcp && mcpAgentListening}
 					<button
@@ -2143,8 +2150,10 @@
 							font-size: 11px;
 							cursor: pointer;
 							font-weight: 500;
-						">Send to Claude Code</button
+						"
 					>
+						Send to Claude Code
+					</button>
 				{:else if enableMcp}
 					<button
 						onclick={() => confirmPrompt()}
@@ -2159,8 +2168,9 @@
 							opacity: 0.7;
 						"
 						title="Context will be queued — start Claude Code with watch_for_grab to receive it"
-						>Send (queued)</button
 					>
+						Send (queued)
+					</button>
 				{:else}
 					<button
 						onclick={() => confirmPrompt()}
@@ -2172,8 +2182,10 @@
 							padding: 4px 12px;
 							font-size: 11px;
 							cursor: pointer;
-						">Copy with Context</button
+						"
 					>
+						Copy with Context
+					</button>
 				{/if}
 				{#if enableAgentRelay}
 					<button
@@ -2201,16 +2213,19 @@
 							padding: 4px 12px;
 							font-size: 11px;
 							cursor: pointer;
-						">Send via Relay</button
+						"
 					>
+						Send via Relay
+					</button>
 				{/if}
 				{#if !annotating && enableAnnotations && annotationViews.length < MAX_ANNOTATIONS}
 					<button
 						class="sg-ann-secondary-btn"
 						onclick={() => saveAnnotation(currentAnnotationTargets(true))}
 						title="Keep this as annotation #{annotationNextId} and send several together later"
-						>Add annotation</button
 					>
+						Add annotation
+					</button>
 				{/if}
 			</div>
 		</div>
@@ -2269,9 +2284,9 @@
 					{#each agentHistory as entry (entry.timestamp)}
 						<div class="sg-agent-history-entry">
 							<div class="sg-agent-history-entry-header">
-								<span class="sg-agent-history-entry-time"
-									>{new Date(entry.timestamp).toLocaleTimeString()}</span
-								>
+								<span class="sg-agent-history-entry-time">
+									{new Date(entry.timestamp).toLocaleTimeString()}
+								</span>
 								{#if entry.result}
 									<span class="sg-agent-history-entry-status sg-agent-history-done">done</span>
 								{:else if entry.error}
@@ -2296,8 +2311,10 @@
 									agentStatusVisible = true;
 									lastAgentStatus = 'pending';
 									showAgentPrompt = false;
-								}}>Resume</button
+								}}
 							>
+								Resume
+							</button>
 						</div>
 					{/each}
 				</div>
@@ -2309,9 +2326,9 @@
 					onkeydown={handleAgentKeydown}></textarea>
 			{/if}
 			<div class="sg-agent-footer">
-				<span class="sg-agent-hint"
-					>{showAgentHistory ? 'Click Resume on an entry' : 'Cmd+Enter to send'}</span
-				>
+				<span class="sg-agent-hint">
+					{showAgentHistory ? 'Click Resume on an entry' : 'Cmd+Enter to send'}
+				</span>
 				{#if !showAgentHistory}
 					{#if agentHistory.length > 0}
 						<button
@@ -2325,8 +2342,10 @@
 									showAgentPrompt = false;
 									agentPromptText = '';
 								}
-							}}>Resume</button
+							}}
 						>
+							Resume
+						</button>
 					{/if}
 					<button class="sg-agent-send" onclick={submitAgentRequest}>Send</button>
 				{/if}
@@ -2356,15 +2375,19 @@
 						agentClient?.undo();
 						agentStatus = 'Undoing...';
 						lastAgentStatus = 'pending';
-					}}>Undo</button
+					}}
 				>
+					Undo
+				</button>
 				<button
 					class="sg-agent-status-btn"
 					onclick={() => {
 						showAgentPrompt = true;
 						agentStatusVisible = false;
-					}}>Resume</button
+					}}
 				>
+					Resume
+				</button>
 			{/if}
 			{#if lastAgentStatus === 'error'}
 				<button
@@ -2373,16 +2396,20 @@
 						agentClient?.retry();
 						agentStatus = 'Retrying...';
 						lastAgentStatus = 'pending';
-					}}>Retry</button
+					}}
 				>
+					Retry
+				</button>
 			{/if}
 			<button
 				class="sg-agent-status-btn sg-agent-status-btn-dim"
 				onclick={() => {
 					agentStatusVisible = false;
 					lastAgentStatus = 'idle';
-				}}>Dismiss</button
+				}}
 			>
+				Dismiss
+			</button>
 		</div>
 	</div>
 {/if}
@@ -2438,9 +2465,9 @@
 						<span class="svelte-grab-history-count">{history.length}</span>
 					</button>
 				{/if}
-				<button class="svelte-grab-close" onclick={() => (visible = false)} aria-label="Close"
-					>&times;</button
-				>
+				<button class="svelte-grab-close" onclick={() => (visible = false)} aria-label="Close">
+					&times;
+				</button>
 			</div>
 
 			<div class="svelte-grab-content">
@@ -2508,11 +2535,12 @@
 			{/if}
 
 			<div class="svelte-grab-footer">
-				<DevToolButton onclick={() => copyToClipboard(formatForAgent(stack, grabbedElement))}
-					>Copy for Agent</DevToolButton
-				>
-				<DevToolButton onclick={() => copyToClipboard(formatPaths(stack))}>Copy Paths</DevToolButton
-				>
+				<DevToolButton onclick={() => copyToClipboard(formatForAgent(stack, grabbedElement))}>
+					Copy for Agent
+				</DevToolButton>
+				<DevToolButton onclick={() => copyToClipboard(formatPaths(stack))}>
+					Copy Paths
+				</DevToolButton>
 				{#if enableScreenshot && grabbedElement}
 					<button
 						class="svelte-grab-btn"
@@ -2624,56 +2652,58 @@
 		>
 			<div class="sg-help-header">
 				<span class="sg-help-title">SvelteGrab Shortcuts</span>
-				<button class="sg-help-close" onclick={() => (showHelpOverlay = false)} aria-label="Close"
-					>&times;</button
-				>
+				<button class="sg-help-close" onclick={() => (showHelpOverlay = false)} aria-label="Close">
+					&times;
+				</button>
 			</div>
 			<div class="sg-help-content">
 				<table class="sg-help-table">
-					<thead
-						><tr><th class="sg-help-th">Shortcut</th><th class="sg-help-th">Action</th></tr></thead
-					>
+					<thead>
+						<tr><th class="sg-help-th">Shortcut</th><th class="sg-help-th">Action</th></tr>
+					</thead>
 					<tbody>
-						<tr
-							><td class="sg-help-keys"
-								><kbd>{modifier.charAt(0).toUpperCase() + modifier.slice(1)}+Click</kbd></td
-							><td class="sg-help-desc">Grab component stack</td></tr
-						>
-						<tr
-							><td class="sg-help-keys"><kbd>Cmd/Ctrl+C</kbd></td><td class="sg-help-desc"
-								>Copy hovered element (selection mode)</td
-							></tr
-						>
-						<tr
-							><td class="sg-help-keys"><kbd>Arrow keys</kbd></td><td class="sg-help-desc"
-								>Navigate component tree (selection mode)</td
-							></tr
-						>
-						<tr
-							><td class="sg-help-keys"><kbd>O</kbd></td><td class="sg-help-desc"
-								>Open in editor (popup visible)</td
-							></tr
-						>
-						<tr
-							><td class="sg-help-keys"><kbd>S</kbd></td><td class="sg-help-desc"
-								>Screenshot element (popup visible)</td
-							></tr
-						>
-						{#if enableAgentRelay}<tr
-								><td class="sg-help-keys"><kbd>Tab</kbd></td><td class="sg-help-desc"
-									>Open agent prompt (selection mode)</td
-								></tr
-							>{/if}
-						{#if enableAnnotations}<tr
-								><td class="sg-help-keys"><kbd>{ANNOTATION_KEY_LABEL}</kbd></td><td
-									class="sg-help-desc">Annotate hovered element or selection (selection mode)</td
-								></tr
-							>{/if}
-						<tr
-							><td class="sg-help-keys"><kbd>Escape</kbd></td><td class="sg-help-desc"
-								>Close popup / exit selection mode</td
-							></tr
-						>
+						<tr>
+							<td class="sg-help-keys">
+								<kbd>{modifier.charAt(0).toUpperCase() + modifier.slice(1)}+Click</kbd>
+							</td><td class="sg-help-desc">Grab component stack</td>
+						</tr>
+						<tr>
+							<td class="sg-help-keys"><kbd>Cmd/Ctrl+C</kbd></td><td class="sg-help-desc">
+								Copy hovered element (selection mode)
+							</td>
+						</tr>
+						<tr>
+							<td class="sg-help-keys"><kbd>Arrow keys</kbd></td><td class="sg-help-desc">
+								Navigate component tree (selection mode)
+							</td>
+						</tr>
+						<tr>
+							<td class="sg-help-keys"><kbd>O</kbd></td><td class="sg-help-desc">
+								Open in editor (popup visible)
+							</td>
+						</tr>
+						<tr>
+							<td class="sg-help-keys"><kbd>S</kbd></td><td class="sg-help-desc">
+								Screenshot element (popup visible)
+							</td>
+						</tr>
+						{#if enableAgentRelay}<tr>
+								<td class="sg-help-keys"><kbd>Tab</kbd></td><td class="sg-help-desc">
+									Open agent prompt (selection mode)
+								</td>
+							</tr>{/if}
+						{#if enableAnnotations}<tr>
+								<td class="sg-help-keys"><kbd>{ANNOTATION_KEY_LABEL}</kbd></td><td
+									class="sg-help-desc"
+								>
+									Annotate hovered element or selection (selection mode)
+								</td>
+							</tr>{/if}
+						<tr>
+							<td class="sg-help-keys"><kbd>Escape</kbd></td><td class="sg-help-desc">
+								Close popup / exit selection mode
+							</td>
+						</tr>
 					</tbody>
 				</table>
 			</div>

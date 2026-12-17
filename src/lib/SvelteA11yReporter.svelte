@@ -324,16 +324,20 @@
 			<DevToolButton
 				onclick={() => {
 					if (report) copyFb.copy(formatA11yForAgent(report));
-				}}>Copy for Agent</DevToolButton
+				}}
 			>
+				Copy for Agent
+			</DevToolButton>
 			<DevToolButton
 				onclick={() => {
 					report = analyzeA11y(document.body, true);
 					const formatted = formatA11yForAgent(report);
 					registerToolOutput('A11yReporter', formatted);
 					copyFb.copy(formatted);
-				}}>Audit Full Page</DevToolButton
+				}}
 			>
+				Audit Full Page
+			</DevToolButton>
 		{/snippet}
 	</DevToolPopup>
 {/if}

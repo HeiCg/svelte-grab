@@ -422,17 +422,19 @@
 					<span class="sg-style-copied">Copied!</span>
 				{/if}
 				{#if copyFailed}
-					<span class="sg-style-copied-failed" style="color: #ef4444; font-size: 11px;"
-						>Copy failed</span
-					>
+					<span class="sg-style-copied-failed" style="color: #ef4444; font-size: 11px;">
+						Copy failed
+					</span>
 				{/if}
 				<button
 					class="sg-style-edit-toggle"
 					class:sg-style-edit-toggle-on={editMode}
 					onclick={toggleEditMode}
 					aria-pressed={editMode}
-					title="Toggle live edit mode">✎ Edit</button
+					title="Toggle live edit mode"
 				>
+					✎ Edit
+				</button>
 				<button class="sg-style-close" onclick={closePopup} aria-label="Close">&times;</button>
 			</div>
 
@@ -476,9 +478,9 @@
 									<div class="sg-style-conflict-rule" class:sg-style-conflict-won={rule.won}>
 										<span class="sg-style-conflict-status">{rule.won ? '✅' : '❌'}</span>
 										<span class="sg-style-conflict-selector">{rule.selector}</span>
-										<span class="sg-style-conflict-value"
-											>{rule.value}{rule.important ? ' !important' : ''}</span
-										>
+										<span class="sg-style-conflict-value">
+											{rule.value}{rule.important ? ' !important' : ''}
+										</span>
 										<span class="sg-style-conflict-spec">[{rule.specificity.join(',')}]</span>
 									</div>
 								{/each}
@@ -528,8 +530,10 @@
 									setTimeout(() => (copyFailed = false), 3000);
 								}
 							});
-						}}>Copy for Agent</button
+						}}
 					>
+						Copy for Agent
+					</button>
 				</div>
 			{:else}
 				<!-- ===== Live edit mode ===== -->
@@ -549,8 +553,10 @@
 											<button
 												class="sg-style-step-btn"
 												onclick={() => stepNumeric(def.key, -def.step)}
-												aria-label="decrease {def.label}">−</button
+												aria-label="decrease {def.label}"
 											>
+												−
+											</button>
 											<input
 												class="sg-style-edit-num"
 												type="number"
@@ -565,8 +571,10 @@
 											<button
 												class="sg-style-step-btn"
 												onclick={() => stepNumeric(def.key, def.step)}
-												aria-label="increase {def.label}">+</button
+												aria-label="increase {def.label}"
 											>
+												+
+											</button>
 										</div>
 									{:else if def.kind === 'color'}
 										<div class="sg-style-edit-color">
@@ -585,17 +593,20 @@
 											<button
 												class="sg-style-step-btn"
 												onclick={() => cycleEnum(def.key, -1)}
-												aria-label="previous {def.label}">‹</button
+												aria-label="previous {def.label}"
 											>
-											<span class="sg-style-edit-enum"
-												>{def.options.find((o) => o.value === row.current)?.label ??
-													row.current}</span
-											>
+												‹
+											</button>
+											<span class="sg-style-edit-enum">
+												{def.options.find((o) => o.value === row.current)?.label ?? row.current}
+											</span>
 											<button
 												class="sg-style-step-btn"
 												onclick={() => cycleEnum(def.key, 1)}
-												aria-label="next {def.label}">›</button
+												aria-label="next {def.label}"
 											>
+												›
+											</button>
 										</div>
 									{/if}
 								</div>
@@ -618,9 +629,9 @@
 								}
 							}}
 						/>
-						<button class="sg-style-step-btn sg-style-tw-apply" onclick={applyTailwindOrRaw}
-							>Apply</button
-						>
+						<button class="sg-style-step-btn sg-style-tw-apply" onclick={applyTailwindOrRaw}>
+							Apply
+						</button>
 					</div>
 					{#if tailwindError}
 						<div class="sg-style-edit-tw-error">{tailwindError}</div>
@@ -632,8 +643,9 @@
 						{#each pendingChanges as row (row.def.key)}
 							<div class="sg-style-edit-diff">
 								<span class="sg-style-edit-diff-name">{row.def.label}</span>
-								<span class="sg-style-edit-diff-from">{displayValueFor(row.def, row.original)}</span
-								>
+								<span class="sg-style-edit-diff-from">
+									{displayValueFor(row.def, row.original)}
+								</span>
 								<span class="sg-style-edit-diff-arrow">→</span>
 								<span class="sg-style-edit-diff-to">{displayValueFor(row.def, row.current)}</span>
 							</div>
@@ -649,11 +661,13 @@
 					<button
 						class="sg-style-btn"
 						disabled={pendingChanges.length === 0}
-						onclick={copyEditPrompt}>Copy edit prompt</button
+						onclick={copyEditPrompt}
 					>
-					<button class="sg-style-btn" disabled={pendingChanges.length === 0} onclick={resetEdits}
-						>Reset</button
-					>
+						Copy edit prompt
+					</button>
+					<button class="sg-style-btn" disabled={pendingChanges.length === 0} onclick={resetEdits}>
+						Reset
+					</button>
 				</div>
 			{/if}
 		</div>

@@ -268,11 +268,11 @@
 			{@const instances = stateInfo.inspectableInstances}
 			<button class="sg-state-section" onclick={() => toggleSection('inspectable')}>
 				<span class="sg-state-section-icon">{expandedSections.has('inspectable') ? '▼' : '▶'}</span>
-				<span
-					>🔍 Inspectable State ({instances.length > 1
+				<span>
+					🔍 Inspectable State ({instances.length > 1
 						? `${instances.length} instances`
-						: Object.keys(instances[0].values).length})</span
-				>
+						: Object.keys(instances[0].values).length})
+				</span>
 			</button>
 			{#if expandedSections.has('inspectable')}
 				<div class="sg-state-entries">
@@ -302,13 +302,13 @@
 					{#each diffs as diff (diff.key)}
 						<div class="sg-state-entry">
 							<span class="sg-state-key">{diff.key}</span>
-							<span class="sg-state-diff-old"
-								>{diff.oldValue === undefined ? '(new)' : inlinePreview(diff.oldValue)}</span
-							>
+							<span class="sg-state-diff-old">
+								{diff.oldValue === undefined ? '(new)' : inlinePreview(diff.oldValue)}
+							</span>
 							<span class="sg-state-diff-arrow">&rarr;</span>
-							<span class="sg-state-diff-new"
-								>{diff.newValue === undefined ? '(removed)' : inlinePreview(diff.newValue)}</span
-							>
+							<span class="sg-state-diff-new">
+								{diff.newValue === undefined ? '(removed)' : inlinePreview(diff.newValue)}
+							</span>
 						</div>
 					{/each}
 				</div>
@@ -318,9 +318,9 @@
 		{#if stateInfo.childComponents.length > 0}
 			<button class="sg-state-section" onclick={() => toggleSection('children')}>
 				<span class="sg-state-section-icon">{expandedSections.has('children') ? '▼' : '▶'}</span>
-				<span
-					>🌳 Children ({stateInfo.childComponents.length} unique, {stateInfo.childComponentCount} total)</span
-				>
+				<span>
+					🌳 Children ({stateInfo.childComponents.length} unique, {stateInfo.childComponentCount} total)
+				</span>
 			</button>
 			{#if expandedSections.has('children')}
 				<div class="sg-state-entries">
@@ -339,8 +339,10 @@
 			<DevToolButton
 				onclick={() => {
 					if (stateInfo) copyFb.copy(formatForAgent(stateInfo));
-				}}>Copy for Agent</DevToolButton
+				}}
 			>
+				Copy for Agent
+			</DevToolButton>
 			<DevToolButton
 				onclick={() => {
 					if (stateInfo)
@@ -359,8 +361,10 @@
 								maxStringLength
 							)
 						);
-				}}>Copy JSON</DevToolButton
+				}}
 			>
+				Copy JSON
+			</DevToolButton>
 		{/snippet}
 	</DevToolPopup>
 {/if}

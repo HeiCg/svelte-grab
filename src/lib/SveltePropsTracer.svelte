@@ -326,11 +326,11 @@
 							<span class="sg-trace-component">{nodeLabel(node)}</span>
 							<span class="sg-trace-file">{shortenPath(node.file)}:{node.line}</span>
 							{#if node.propsProxy && Object.keys(node.propsProxy).length > 0}
-								<span class="sg-trace-attrs"
-									>{Object.entries(node.propsProxy)
+								<span class="sg-trace-attrs">
+									{Object.entries(node.propsProxy)
 										.map(([k, v]) => `${k}="${v}"`)
-										.join(' ')}</span
-								>
+										.join(' ')}
+								</span>
 							{/if}
 							{#if i === 0}
 								<span class="sg-trace-marker">← target</span>
@@ -355,8 +355,10 @@
 			<DevToolButton
 				onclick={() => {
 					if (trace) copyFb.copy(formatForAgent(trace));
-				}}>Copy for Agent</DevToolButton
+				}}
 			>
+				Copy for Agent
+			</DevToolButton>
 		{/snippet}
 	</DevToolPopup>
 {/if}

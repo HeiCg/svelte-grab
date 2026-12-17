@@ -308,8 +308,10 @@
 				onclick={() => {
 					visible = true;
 				}}
-				title="Show last results">Results</button
+				title="Show last results"
 			>
+				Results
+			</button>
 		{/if}
 	</div>
 {/if}
@@ -357,8 +359,10 @@
 					onclick={() => {
 						if (!isProfiling) visible = false;
 					}}
-					aria-label="Close">&times;</button
+					aria-label="Close"
 				>
+					&times;
+				</button>
 			</div>
 
 			<div class="sg-prof-content">
@@ -408,13 +412,14 @@
 										class="sg-prof-count"
 										style="color: {getHeatColor(profile.renderCount)}"
 										title="DOM updates"
-										>{profile.renderCount} <span class="sg-prof-count-unit">DOM updates</span></span
 									>
+										{profile.renderCount} <span class="sg-prof-count-unit">DOM updates</span>
+									</span>
 									<span class="sg-prof-file">{shortenPath(profile.file)}</span>
 									{#if profile.burstCount > 0}
-										<span class="sg-prof-burst-badge"
-											>⚠️ {profile.burstCount} burst{profile.burstCount > 1 ? 's' : ''}</span
-										>
+										<span class="sg-prof-burst-badge">
+											⚠️ {profile.burstCount} burst{profile.burstCount > 1 ? 's' : ''}
+										</span>
 									{/if}
 								</div>
 							</div>
@@ -429,9 +434,9 @@
 							<div class="sg-prof-row sg-prof-row-healthy">
 								<div class="sg-prof-row-info">
 									<span class="sg-prof-name">&lt;{profile.name}&gt;</span>
-									<span class="sg-prof-count" style="color: #4ade80" title="DOM updates"
-										>{profile.renderCount} <span class="sg-prof-count-unit">DOM updates</span></span
-									>
+									<span class="sg-prof-count" style="color: #4ade80" title="DOM updates">
+										{profile.renderCount} <span class="sg-prof-count-unit">DOM updates</span>
+									</span>
 									<span class="sg-prof-file">{shortenPath(profile.file)}</span>
 								</div>
 							</div>
@@ -444,9 +449,9 @@
 						{#each bursts as burst (`${burst.file}:${burst.startTime}`)}
 							<div class="sg-prof-burst">
 								<span class="sg-prof-burst-name">{burst.componentName}</span>
-								<span class="sg-prof-burst-info"
-									>{burst.count} DOM updates in {burst.duration.toFixed(0)}ms</span
-								>
+								<span class="sg-prof-burst-info">
+									{burst.count} DOM updates in {burst.duration.toFixed(0)}ms
+								</span>
 							</div>
 						{/each}
 					{/if}
@@ -470,8 +475,10 @@
 										setTimeout(() => (copied = false), 1500);
 									}
 								});
-						}}>Copy for Agent</button
+						}}
 					>
+						Copy for Agent
+					</button>
 				{/if}
 			</div>
 		</div>
