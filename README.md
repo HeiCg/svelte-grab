@@ -33,7 +33,7 @@ npx svelte-grab init            # --dry-run to preview
 | `skills`        | `yes`   | Install the svelte-grab agent skills into `.claude/skills/` (and `.agents/skills/` with `codex`)?       |
 | `codex`         | `yes`   | Also set up OpenAI Codex (`.codex/config.toml`, skills in `.agents/skills/`, `AGENTS.md` section)?      |
 
-Skip the prompts with `npx sv add svelte-grab="playwrightMcp:yes+skills:no"` (`codex:no` for Claude Code only). Running it twice changes nothing. What it cannot do (a Vite config it cannot edit safely, skill files a newer version no longer ships) is listed in the next steps.
+Skip the prompts with `npx sv add svelte-grab="playwrightMcp:yes+skills:no"` (`codex:no` for Claude Code only). Running it twice changes nothing. When `@sveltejs/kit` has no version number (`latest`, `next`, `*`, `catalog:`, `workspace:*`), it reads the pnpm catalog or the project shape to pick `$app/env` (Kit 3) over `$app/environment`. What it cannot do (a Vite config it cannot edit safely, skill files a newer version no longer ships) is listed in the next steps.
 
 The resulting `.mcp.json`:
 
@@ -360,6 +360,7 @@ The core tool. Hold Alt, hover to see file:line tooltips, click to capture the c
 | `enableAgentRuntime`       | `boolean`                                                            | `true`                  | With `enableMcp`, let coding agents query the page (`ui_snapshot`, `ui_find`, `ui_inspect`, `ui_wait_for_hmr`, ...) through the MCP server                                                  |
 | `freezeAnimations`         | `boolean`                                                            | `true`                  | Freeze CSS animations during selection                                                                                                                                                      |
 | `freezePseudoStates`       | `boolean`                                                            | `true`                  | Preserve :hover/:focus states during selection                                                                                                                                              |
+| `freezeUpdates`            | `boolean`                                                            | `false`                 | Hold page timers (`setTimeout`, `setInterval`, `requestAnimationFrame`) during selection so a ticking UI stays still. See [Freeze page updates](#freeze-page-updates)                       |
 | `enableHistoryPersistence` | `boolean`                                                            | `true`                  | Persist history to sessionStorage                                                                                                                                                           |
 | `enablePromptMode`         | `boolean`                                                            | `true`                  | Enable inline prompt overlay                                                                                                                                                                |
 | `enableAnnotations`        | `boolean`                                                            | `true`                  | Annotation mode: `N` while selecting (or "Add annotation" in the prompt overlay) stores the hovered element or the current selection with a comment                                         |
@@ -386,6 +387,16 @@ The annotations stay pending for the agent until it reads them with `ui_annotati
 
 ```svelte
 <SvelteDevKit enableMcp hotkeys="minimal" />
+```
+
+### Freeze page updates
+
+`freezeUpdates` (opt-in, on SvelteGrab or SvelteDevKit) keeps a ticking UI (clock, carousel, polling list) still while you select. Svelte 5 has no public scheduler hook, so it works on the timer globals: while selection mode is on, callbacks from `setTimeout`, `setInterval` and `requestAnimationFrame` are held back and run in order when it ends. Missed interval ticks collapse into one catch-up tick, then the interval keeps going. svelte-grab's own timers are never held, and the page unfreezes by itself after 10 s.
+
+What it cannot freeze: microtasks and promise callbacks, network callbacks (fetch, XHR, WebSocket, EventSource), DOM events, CSS (see `freezeAnimations`) and Svelte's own reactive flush. A state change from any of those still renders. Intervals are caught when they start after SvelteGrab mounts; one started earlier (at module load, before the DevKit) keeps ticking.
+
+```svelte
+<SvelteDevKit freezeUpdates />
 ```
 
 ### Output Formats
@@ -952,6 +963,32 @@ npx svelte-grab relay --provider=cursor  # Start relay with Cursor provider
 npx svelte-grab mcp --stdio              # Start MCP server for Claude Code
 npx svelte-grab audit --ci --html audit.html  # Static security scan for CI
 ```
+
+## Primitives (`svelte-grab/primitives`)
+
+Building blocks for a custom picker or overlay, without the components: the same component-stack walk, agent text, freezes and open-in-editor SvelteGrab uses. Dev builds only (they read `__svelte_meta`); under SSR the entry resolves to inert stubs.
+
+```ts
+import {
+	isSvelteDevMode,
+	getElementContext,
+	formatElementContext,
+	freezePageUpdates,
+	openInEditor
+} from 'svelte-grab/primitives';
+
+document.addEventListener('click', (event) => {
+	if (!event.altKey || !isSvelteDevMode()) return;
+	const unfreeze = freezePageUpdates();
+	const ctx = getElementContext(event.target as Element);
+	console.log(ctx.componentName, ctx.source, ctx.selector); // 'Card', { file, line, column }, 'button[data-testid="buy"]'
+	navigator.clipboard.writeText(formatElementContext(ctx));
+	if (ctx.source) openInEditor(ctx.source.file, ctx.source.line, ctx.source.column);
+	unfreeze();
+});
+```
+
+Also exported: `getComponentStack(el)`, `findSvelteOwner(el)` (nearest element with a Svelte source location), `freezeAnimations(elements?)` (returns its cleanup) and `isPageUpdatesFrozen()`.
 
 ## Plugin System
 

@@ -168,6 +168,15 @@ export interface SvelteGrabProps {
 	freezeAnimations?: boolean;
 	/** Freeze :hover/:focus pseudo-states while selection mode is active. Default: true */
 	freezePseudoStates?: boolean;
+	/**
+	 * Hold back page timers while selection mode is active, so a ticking UI does
+	 * not change under the cursor: `setTimeout` / `setInterval` callbacks and
+	 * `requestAnimationFrame` frames run (in order) when selection ends; missed
+	 * interval ticks collapse into one. Cannot freeze microtasks, promises,
+	 * network callbacks (fetch/XHR/WebSocket), DOM events or Svelte's own
+	 * reactive flush. Unfreezes by itself after 10 s. Default: false
+	 */
+	freezeUpdates?: boolean;
 	/** Persist grab history to sessionStorage for cross-navigation reacquisition. Default: true */
 	enableHistoryPersistence?: boolean;
 	/** Enable prompt/input mode (Enter key opens textarea for context). Default: true */
@@ -677,6 +686,15 @@ export interface SvelteDevKitProps {
 	freezeAnimations?: boolean;
 	/** Freeze :hover/:focus pseudo-states while selection mode is active. Default: true */
 	freezePseudoStates?: boolean;
+	/**
+	 * Hold back page timers while selection mode is active, so a ticking UI does
+	 * not change under the cursor: `setTimeout` / `setInterval` callbacks and
+	 * `requestAnimationFrame` frames run (in order) when selection ends; missed
+	 * interval ticks collapse into one. Cannot freeze microtasks, promises,
+	 * network callbacks (fetch/XHR/WebSocket), DOM events or Svelte's own
+	 * reactive flush. Unfreezes by itself after 10 s. Default: false
+	 */
+	freezeUpdates?: boolean;
 	/** Persist grab history to sessionStorage. Default: true */
 	enableHistoryPersistence?: boolean;
 	/** Enable prompt/input mode. Default: true */

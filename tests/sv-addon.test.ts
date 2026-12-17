@@ -8,6 +8,7 @@ import { AGENTS_MD_MARKER, CLAUDE_MD_MARKER } from '../src/cli/agents.js';
 import {
 	runSvelteGrabAddon,
 	nextStepsFor,
+	resolveKitVersion,
 	packagedSkillFiles,
 	svelteGrabRange,
 	ADDON_ID,
@@ -126,7 +127,9 @@ describe('sv add-on (runSvelteGrabAddon)', () => {
 		expect(Object.keys(mcp.mcpServers)).toEqual(['svelte-grab', 'svelte']);
 		expect(ws.fs['vite.config.ts']).toContain("import { svelteGrab } from 'svelte-grab/vite';");
 		expect(ws.fs['vite.config.ts']).toContain('\t\t}),\n\t\tsvelteGrab()\n\t]');
-		expect(ws.fs['src/routes/+layout.svelte']).toContain("import { dev } from '$app/environment';");
+		// No Kit range in the fake deps: the `sv create` Kit 3 shape (no svelte.config.*,
+		// sveltekit({ ... })) picks Kit 3's `$app/env`.
+		expect(ws.fs['src/routes/+layout.svelte']).toContain("import { dev } from '$app/env';");
 		expect(ws.fs['src/routes/+layout.svelte']).toContain(
 			'{#if dev}\n\t<SvelteDevKit enableMcp />\n{/if}'
 		);
@@ -492,5 +495,109 @@ describe('sv add-on: Codex and instruction files', () => {
 		const imports = fakeWorkspace({ ...KIT, 'CLAUDE.md': '@AGENTS.md\n' });
 		expect(runSvelteGrabAddon(imports.ctx).claudeMd).toBe('imports-agents-md');
 		expect(imports.fs['CLAUDE.md']).toBe('@AGENTS.md\n');
+	});
+});
+
+describe('sv add-on: Kit version when the range is not a number', () => {
+	// A Kit 2 project from `sv create` (Kit 2 era): svelte.config.js + plain sveltekit().
+	const KIT2_VITE = `import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+	plugins: [sveltekit()]
+});
+`;
+	const KIT2_FILES = {
+		'vite.config.ts': KIT2_VITE,
+		'svelte.config.js': 'export default { kit: {} };\n',
+		'src/routes/+layout.svelte': SV_KIT_LAYOUT
+	};
+	const KIT3_FILES = { 'vite.config.ts': SV_KIT_VITE, 'src/routes/+layout.svelte': SV_KIT_LAYOUT };
+	const devImportOf = (files: Record<string, string>, kit: string | undefined) => {
+		const ws = fakeWorkspace(files, { deps: kit === undefined ? {} : { '@sveltejs/kit': kit } });
+		runSvelteGrabAddon(ws.ctx);
+		return /import \{ dev \} from '([^']+)';/.exec(ws.fs['src/routes/+layout.svelte'])?.[1];
+	};
+
+	it.each(['latest', 'next', '*', 'x', 'X', '', ' latest '])(
+		'treats the dist-tag/any range %j as Kit 3',
+		(range) => {
+			expect(resolveKitVersion(range, () => null)).toBe('3');
+			expect(devImportOf(KIT2_FILES, range)).toBe('$app/env');
+		}
+	);
+
+	it('keeps numeric ranges as they are', () => {
+		expect(resolveKitVersion('^2.70.4', () => null)).toBe('^2.70.4');
+		expect(devImportOf(KIT3_FILES, '^2.70.4')).toBe('$app/environment');
+		expect(devImportOf(KIT2_FILES, '^3.2.0')).toBe('$app/env');
+		expect(devImportOf(KIT2_FILES, 'workspace:^3.0.0')).toBe('$app/env');
+	});
+
+	const WORKSPACE_YAML = `packages:
+  - 'apps/*'
+
+catalog:
+  svelte: ^5.61.0
+  '@sveltejs/kit': ^3.1.0 # default catalog
+
+catalogs:
+  kit2:
+    "@sveltejs/kit": "^2.70.4"
+    vite: ^7.0.0
+  legacy:
+    '@sveltejs/kit': 2.0.0
+`;
+
+	it('reads catalog: and catalog:<name> from pnpm-workspace.yaml', () => {
+		const files = { ...KIT2_FILES, 'pnpm-workspace.yaml': WORKSPACE_YAML };
+		const read = (path: string) => (files as Record<string, string>)[path] ?? null;
+		expect(resolveKitVersion('catalog:', read)).toBe('^3.1.0');
+		expect(resolveKitVersion('catalog:default', read)).toBe('^3.1.0');
+		expect(resolveKitVersion('catalog:kit2', read)).toBe('^2.70.4');
+		expect(resolveKitVersion('catalog:legacy', read)).toBe('2.0.0');
+		expect(devImportOf(files, 'catalog:')).toBe('$app/env');
+		expect(devImportOf(files, 'catalog:kit2')).toBe('$app/environment');
+	});
+
+	it('reads the default catalog from catalogs.default too', () => {
+		const yaml = `catalogs:\n  default:\n    '@sveltejs/kit': ^3.0.0\n`;
+		expect(resolveKitVersion('catalog:', (p) => (p === 'pnpm-workspace.yaml' ? yaml : null))).toBe(
+			'^3.0.0'
+		);
+	});
+
+	it('a catalog entry that cannot be found falls back to the project shape', () => {
+		const yaml = `catalog:\n  svelte: ^5.0.0\n`;
+		const kit2 = { ...KIT2_FILES, 'pnpm-workspace.yaml': yaml };
+		const kit3 = { ...KIT3_FILES, 'pnpm-workspace.yaml': yaml };
+		expect(devImportOf(kit2, 'catalog:')).toBe('$app/environment');
+		expect(devImportOf(kit3, 'catalog:')).toBe('$app/env');
+		expect(devImportOf(KIT3_FILES, 'catalog:missing')).toBe('$app/env');
+		expect(devImportOf(KIT2_FILES, 'catalog:missing')).toBe('$app/environment');
+	});
+
+	it('workspace:* (no number): Kit 3 by the project shape, else $app/environment', () => {
+		// Kit 3 shape: no svelte.config.*, the Kit config inside sveltekit({ ... }).
+		expect(devImportOf(KIT3_FILES, 'workspace:*')).toBe('$app/env');
+		expect(devImportOf(KIT3_FILES, undefined)).toBe('$app/env');
+		// A svelte.config.* (any extension) means Kit 2 or a Kit 3 project still on it: keep the safe import.
+		for (const ext of ['js', 'ts', 'mjs', 'cjs']) {
+			const files = { ...KIT3_FILES, [`svelte.config.${ext}`]: 'export default {};\n' };
+			expect(devImportOf(files, 'workspace:*')).toBe('$app/environment');
+		}
+		// sveltekit() without options is not enough to tell.
+		const noConfig = { 'vite.config.ts': KIT2_VITE, 'src/routes/+layout.svelte': SV_KIT_LAYOUT };
+		expect(devImportOf(noConfig, 'workspace:*')).toBe('$app/environment');
+	});
+
+	it('reads files without writing them', () => {
+		const ws = fakeWorkspace(
+			{ ...KIT3_FILES, 'pnpm-workspace.yaml': WORKSPACE_YAML },
+			{ deps: { '@sveltejs/kit': 'catalog:' }, options: { skills: false, codex: false } }
+		);
+		runSvelteGrabAddon(ws.ctx);
+		expect(ws.touched).not.toContain('pnpm-workspace.yaml');
+		expect(ws.touched.some((p) => p.startsWith('svelte.config'))).toBe(false);
 	});
 });

@@ -45,6 +45,11 @@
 
 import { copyToClipboard } from './shared.js';
 import { COPY_SUCCESS_MS, COPY_FAILURE_MS } from '../ui/tokens.js';
+// Own timers: never held back by freezePageUpdates.
+import {
+	internalSetTimeout as setTimeout,
+	internalClearTimeout as clearTimeout
+} from './freeze-updates.js';
 
 /**
  * Accessor object backing the two feedback flags. In a component these are

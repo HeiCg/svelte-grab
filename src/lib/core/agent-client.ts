@@ -3,6 +3,11 @@
  */
 
 import type { AgentHistoryEntry } from '../types.js';
+// Own timers: never held back by freezePageUpdates.
+import {
+	internalSetTimeout as setTimeout,
+	internalClearTimeout as clearTimeout
+} from '../utils/freeze-updates.js';
 
 interface AgentRequest {
 	type: 'agent-request';
